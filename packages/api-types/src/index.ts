@@ -3375,7 +3375,7 @@ export const CompetitionBonusRuleSchema = z.object({
   /** pet rules (and `task` rules embedding a pet goal): the pet names. */
   pets: z.array(z.string()).optional(),
   /** pet rules: a duplicate of a pet the player already owns pays too.
-   * Absent means only a new pet pays. */
+   * `false` means only a new pet pays. */
   duplicate_pets: z.boolean().optional(),
   /** time_under rules: the raced boss + tick-precision threshold. */
   npc: z.string().nullable().optional(),
@@ -3676,7 +3676,7 @@ export const EventCompetitionInputSchema = z.object({
         unlimited: z.boolean().optional(),
         label: z.string().max(120).optional(),
         pets: z.array(z.string()).optional(),
-        /** pet rules: duplicates of an owned pet pay too. Stored only when true. */
+        /** pet rules: duplicates of an owned pet pay too. Stored only when false. */
         duplicate_pets: z.boolean().optional(),
         npc: z.string().optional(),
         threshold_ms: z.number().int().positive().optional(),

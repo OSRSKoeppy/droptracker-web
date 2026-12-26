@@ -72,7 +72,7 @@ test("formatTimeMs / parseTimeToMs round-trip tick precision", () => {
 test("bonusRuleSentence words rules exactly like the Discord award line", () => {
   assert.equal(
     bonusRuleSentence({ type: "pet", points: 100, max_awards: 1, pets: ["Pet snakeling"] }),
-    "+100 pts for a new Pet snakeling",
+    "+100 pts for a Pet snakeling",
   );
   assert.equal(
     bonusRuleSentence({
@@ -80,9 +80,9 @@ test("bonusRuleSentence words rules exactly like the Discord award line", () => 
       points: 100,
       max_awards: 1,
       pets: ["Pet snakeling"],
-      duplicate_pets: true,
+      duplicate_pets: false,
     }),
-    "+100 pts for a Pet snakeling",
+    "+100 pts for a new Pet snakeling",
   );
   assert.equal(
     bonusRuleSentence({

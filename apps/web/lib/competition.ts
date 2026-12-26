@@ -255,14 +255,14 @@ function taskRuleGoal(rule: BonusRuleSentenceInput, t: Translator): string {
   }
 }
 
-/** "a new Vorki" / "a new pet", or without "new" when duplicates of an owned
- * pet pay too (`duplicate_pets`). */
+/** "a Vorki" / "a pet", or "a new ..." when the rule switched duplicates of an
+ * owned pet off (`duplicate_pets: false`). */
 function petGoal(rule: BonusRuleSentenceInput, t: Translator): string {
   const pets = rule.pets ?? [];
   if (pets.length === 1) {
-    return rule.duplicate_pets ? t("a {pet}", { pet: pets[0] }) : t("a new {pet}", { pet: pets[0] });
+    return rule.duplicate_pets !== false ? t("a {pet}", { pet: pets[0] }) : t("a new {pet}", { pet: pets[0] });
   }
-  return rule.duplicate_pets ? t("a pet") : t("a new pet");
+  return rule.duplicate_pets !== false ? t("a pet") : t("a new pet");
 }
 
 /** One rule as a sentence — the wizard's live preview, the "How points work"

@@ -1236,9 +1236,9 @@ export function CompetitionSetup({
                     >
                       <input
                         type="checkbox"
-                        checked={!!r.duplicate_pets}
+                        checked={r.duplicate_pets !== false}
                         onChange={(e) =>
-                          setRule(i, { ...r, duplicate_pets: e.target.checked || undefined })
+                          setRule(i, { ...r, duplicate_pets: e.target.checked ? undefined : false })
                         }
                       />
                       {t("Duplicates count")}

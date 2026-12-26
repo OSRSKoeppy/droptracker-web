@@ -752,7 +752,7 @@ export function TaskDetailContent({
               {/* "What counts" — collapsed, because the checklist above
                   already names the items when there IS one. It carries what
                   the checklist can't: the rules living in the matcher rather
-                  than the config (duplicate pets don't count, misc pets are
+                  than the config (whether duplicate pets count, misc pets are
                   opt-in, which items are source-locked), and the full list on
                   meter-shaped tasks that have no checklist at all. */}
               <div className={CARD_SECTION_CLASS}>

@@ -686,9 +686,8 @@ export function EventTaskForm({
   const initialVestigeRings = initial ? vestigeRingsCount(initial) : true;
   const [vestigeRings, setVestigeRings] = useState(initialVestigeRings);
   // Duplicate pets (config.duplicate_pets): whether a duplicate of a pet the
-  // player already owns counts. The default depends on the task type (item
-  // lists yes, pet tasks and sweeps no), so an untouched switch (null) follows
-  // whichever type is picked, and only a value unlike that default is stored.
+  // player already owns counts. On by default; an untouched switch (null)
+  // follows that default, and only a value unlike it is stored.
   // Repeatable task (config.repeatable / config.max_completions): every whole
   // multiple of the goal is another completion worth the task's points.
   // Empty max = no limit.
