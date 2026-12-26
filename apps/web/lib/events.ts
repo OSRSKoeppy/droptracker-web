@@ -1,4 +1,5 @@
 import type {
+  EventCaTask,
   EventDetail,
   EventEffort,
   EventEffortBoss,
@@ -249,7 +250,7 @@ export const TASK_TYPE_HELP: Record<EventTask["type"], string> = {
   pet_collection:
     msg("Obtain a pet — a specific one, any pet from a category (boss / skilling / raids), or any pet at all. Credited from pet submissions."),
   ca_target:
-    msg("Complete combat achievements — name one, or pick the bosses (and optionally the tiers) and every achievement at them counts. The achievement list is resolved when you save, so it can't drift."),
+    msg("Complete combat achievements. Pick them by name, or pick bosses and tiers and every achievement there counts."),
   slayer_target:
     msg("Complete slayer tasks. Turael, Aya and Spria don't count unless you say so — they reset the streak and are how players skip tasks — or name exactly which masters count, pin specific assignments, or keep it to boss tasks. Credited from the plugin's slayer task completions."),
   loot_sweep:
@@ -449,6 +450,63 @@ export function repeatEligible({
   }
   if (type === "pb_target") return (pbMode ?? "times") === "times";
   return true;
+}
+
+/** Combat achievements matching what was typed: every word must appear in the
+ * name, boss or tier. Names that match come first. `chosen` is left out. */
+export function searchCaTasks(
+  tasks: EventCaTask[],
+  query: string,
+  chosen: string[],
+  limit = 30,
+): EventCaTask[] {
+  const fold = (s: string) => s.toLowerCase().replace(/[’'‘]/g, "");
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const taken = new Set(chosen.map((n) => n.toLowerCase()));
+  const byName: EventCaTask[] = [];
+  const rest: EventCaTask[] = [];
+  for (const task of tasks) {
+    if (taken.has(task.name.toLowerCase())) continue;
+    const name = fold(task.name);
+    if (words.every((w) => name.includes(w))) byName.push(task);
+    else {
+      const all = `${name} ${fold(task.monster)} ${fold(task.tier)}`;
+      if (words.every((w) => all.includes(w))) rest.push(task);
+    }
+  }
+  return [...byName, ...rest].slice(0, limit);
+}
+
+/** The achievements a combat achievement task names: its one target, or a
+ * list picked by name. Empty when it was built from bosses and tiers. */
+export function namedCaTasks(target: string | null | undefined, config: Record<string, unknown>) {
+  if (target) return [target];
+  if (Array.isArray(config.monsters) && config.monsters.length) return [];
+  return Array.isArray(config.task_names) ? (config.task_names as string[]) : [];
+}
+
+/** The goal after the picked list changes. It follows the list while it asks
+ * for every achievement on it, and never asks for more than are listed. */
+export function caGoalAfterChange(goal: number, before: number, after: number): number {
+  return goal === before || goal > after ? Math.max(1, after) : goal;
+}
+
+/** Whether "each one counts once per team" (`config.once_each`) means anything
+ * on a task of this shape: it must accept several different pets or items.
+ * Mirrors the backend's `once_each_eligible`. */
+export function onceEachEligible({
+  type,
+  itemMode,
+  petMode,
+}: {
+  type: string;
+  itemMode?: string | null;
+  /** pet_collection's picker mode; "specific" names one pet. */
+  petMode?: string | null;
+}): boolean {
+  if (type === "pet_collection") return petMode !== "specific";
+  return type === "item_collection" && itemMode === "any_of";
 }
 
 /** A task's repeat setting as the engine applies it on an event of

@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { EventTask } from "@droptracker/api-types";
-import { repeatBadge, repeatEligible, taskRepeat } from "@/lib/events";
+import { onceEachEligible, repeatBadge, repeatEligible, taskRepeat } from "@/lib/events";
 
 const task = (type: EventTask["type"], config: Record<string, unknown> | null) =>
   ({ type, config: config ? JSON.stringify(config) : null }) as Pick<EventTask, "type" | "config">;
@@ -50,4 +50,16 @@ test("taskRepeat reads the flag and cap on standard events only", () => {
 test("badge copy", () => {
   assert.equal(repeatBadge({ max: null }), "Repeatable");
   assert.equal(repeatBadge({ max: 3 }), "Repeatable, up to 3×");
+});
+
+test("each-one-once needs a task that accepts several pets or items", () => {
+  for (const petMode of ["any", "category", "custom"]) {
+    assert.equal(onceEachEligible({ type: "pet_collection", petMode }), true, petMode);
+  }
+  assert.equal(onceEachEligible({ type: "pet_collection", petMode: "specific" }), false);
+  assert.equal(onceEachEligible({ type: "item_collection", itemMode: "any_of" }), true);
+  for (const itemMode of ["single", "point_collection", "all_of"]) {
+    assert.equal(onceEachEligible({ type: "item_collection", itemMode }), false, itemMode);
+  }
+  assert.equal(onceEachEligible({ type: "kc_target" }), false);
 });

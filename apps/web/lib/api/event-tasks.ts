@@ -416,7 +416,7 @@ export const eventTasksApi = {
         EventCaCatalogSchema.parse(
           await apiGet(`/events/meta/ca-monsters`, { authed: true }),
         ),
-      () => ({ tiers: [], monsters: [] }),
+      () => ({ tiers: [], monsters: [], tasks: [] }),
     );
   },
 

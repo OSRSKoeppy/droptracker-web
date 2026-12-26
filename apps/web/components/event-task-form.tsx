@@ -53,6 +53,9 @@ import {
   PARTIAL_ITEM_POINTS_MAX,
   PARTIAL_ITEM_POINTS_MIN,
   REPEAT_MAX_MIN,
+  caGoalAfterChange,
+  namedCaTasks,
+  onceEachEligible,
   repeatEligible,
   slayerRequirement,
   slayerRequirementSummary,
@@ -87,6 +90,7 @@ import {
   lootSweepFromConfig,
   lootSweepToConfig,
 } from "@/components/loot-sweep-editor";
+import { CaTaskPicker } from "@/components/ca-task-picker";
 import { GpInput } from "@/components/gp-input";
 import { QuantityInput } from "@/components/quantity-input";
 import { isForwardOnlyTask, taskScoringDirty } from "@/lib/event-live-edit";
@@ -695,6 +699,8 @@ export function EventTaskForm({
   const [repeatMax, setRepeatMax] = useState<number | null>(
     typeof initialConfig.max_completions === "number" ? initialConfig.max_completions : null,
   );
+  // Each different pet/item counts once per team (config.once_each).
+  const [onceEach, setOnceEach] = useState(initialConfig.once_each === true);
   // Per-item partial points (config.partial_item_points): on an "all items" /
   // "different items" list, what each different item pays a team that ends
   // the event without finishing, when the event's partial points are on.
@@ -956,6 +962,16 @@ export function EventTaskForm({
   // envelope carries no NPC, so scoping is only possible by resolving up
   // front). The form edits the INPUTS to that resolution — bosses and tiers —
   // and the server does the resolving, so the two can never disagree.
+  // Picked by name instead: one is stored as the target, several as a list.
+  const [caNames, setCaNames] = useState<string[]>(
+    initial?.type === "ca_target" ? namedCaTasks(initial.target, initialConfig) : [],
+  );
+  const [caMode, setCaMode] = useState<"named" | "boss">(
+    initial?.type === "ca_target" && Array.isArray(initialConfig.monsters) && initialConfig.monsters.length
+      ? "boss"
+      : "named",
+  );
+  const [caLoaded, setCaLoaded] = useState(false);
   const [caMonsters, setCaMonsters] = useState<string[]>(
     initial?.type === "ca_target" && Array.isArray(initialConfig.monsters)
       ? (initialConfig.monsters as string[])
@@ -969,14 +985,15 @@ export function EventTaskForm({
   const [caCount, setCaCount] = useState<number>(
     initial?.type === "ca_target" ? (initial.target_value ?? 1) : 1,
   );
-  const [caCatalog, setCaCatalog] = useState<EventCaCatalog>({ tiers: [], monsters: [] });
+  const [caCatalog, setCaCatalog] = useState<EventCaCatalog>({ tiers: [], monsters: [], tasks: [] });
   const [caQuery, setCaQuery] = useState("");
   useEffect(() => {
     if (type !== "ca_target") return;
     let cancelled = false;
     fetchEventCaCatalog(groupId)
       .then((c) => !cancelled && setCaCatalog(c))
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => !cancelled && setCaLoaded(true));
     return () => {
       cancelled = true;
     };
@@ -1197,6 +1214,18 @@ export function EventTaskForm({
         if (petMode !== "specific" && petCount < 1) return t("Number of pets must be at least 1.");
         break;
       case "ca_target":
+        if (caMode === "named") {
+          if (!caNames.length) return t("Pick at least one achievement.");
+          if (caCount < 1) return t("Number of achievements must be at least 1.");
+          // One achievement can be asked for several times; a list counts each once.
+          if (caNames.length > 1 && caCount > caNames.length)
+            return t.plural(
+              caNames.length,
+              "Only {count} achievement is picked. Lower the goal or add more.",
+              "Only {count} achievements are picked. Lower the goal or add more.",
+            );
+          break;
+        }
         if (!caMonsters.length) return t("Pick at least one boss.");
         if (caMatchCount < 1)
           return t("No achievements match that boss and tier combination.");
@@ -1484,6 +1513,14 @@ export function EventTaskForm({
           };
         return { ...base, target_value: petCount }; // any pet (misc excluded)
       case "ca_target":
+        if (caMode === "named")
+          return {
+            ...base,
+            target_value: caCount,
+            ...(caNames.length === 1
+              ? { target: caNames[0] }
+              : { config: JSON.stringify({ task_names: caNames }) }),
+          };
         return {
           ...base,
           target_value: caCount,
@@ -1567,6 +1604,7 @@ export function EventTaskForm({
       itemMode,
       pbMode: pbChoice === "once" ? "times" : pbChoice,
     });
+  const onceEachApplies = repeatApplies && repeatable && onceEachEligible({ type, itemMode, petMode });
   /** Fold the per-item partial value into the built config, only on the list
    * modes that read it (the server drops it elsewhere too). */
   const withPartialItemPoints = (input: EventTaskInput): EventTaskInput => {
@@ -1597,6 +1635,7 @@ export function EventTaskForm({
         ...cfg,
         repeatable: true,
         ...(repeatMax != null ? { max_completions: repeatMax } : {}),
+        ...(onceEachApplies && onceEach ? { once_each: true } : {}),
       }),
     };
   };
@@ -2243,106 +2282,141 @@ export function EventTaskForm({
 
       {type === "ca_target" && (
         <div className="grid gap-3">
-          <p className="text-osrs-parchment-dark/50 text-xs">
-            {t(
-              "A combat achievement submission carries only its name and tier — no boss. Pick the bosses and the exact achievements are resolved when you save, so what counts can never drift from what you chose.",
-            )}
-          </p>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="grid gap-1 text-sm">
-              <span className="text-osrs-parchment-dark/80">{t("Add a boss")}</span>
-              <input
-                type="text"
-                list="ca-monster-options"
-                value={caQuery}
-                placeholder="Zulrah, Chambers of Xeric…"
-                onChange={(e) => {
-                  const next = e.target.value;
-                  const match = caCatalog.monsters.find((m) => m.name === next);
-                  if (match) {
-                    if (!caMonsters.includes(match.name)) {
-                      setCaMonsters([...caMonsters, match.name]);
-                    }
-                    setCaQuery("");
-                  } else {
-                    setCaQuery(next);
-                  }
-                }}
+              <span className="text-osrs-parchment-dark/80">{t("Which achievements count")}</span>
+              <select
+                value={caMode}
+                onChange={(e) => setCaMode(e.target.value as "named" | "boss")}
                 className={field}
-              />
-              <datalist id="ca-monster-options">
-                {caCatalog.monsters
-                  .filter((m) => !caMonsters.includes(m.name))
-                  .map((m) => (
-                    <option key={m.name} value={m.name}>
-                      {t.plural(m.total, "{count} achievement", "{count} achievements")}
-                    </option>
-                  ))}
-              </datalist>
+              >
+                <option value="named">{t("Specific achievements")}</option>
+                <option value="boss">{t("Every achievement at a boss")}</option>
+              </select>
             </label>
             <label className="grid gap-1 text-sm">
-              <span className="text-osrs-parchment-dark/80">{t("Achievements to complete")}</span>
+              <span className="text-osrs-parchment-dark/80">
+                {caMode === "named" && caNames.length < 2
+                  ? t("Times to complete")
+                  : t("Achievements to complete")}
+              </span>
               <QuantityInput min={1} value={caCount} onChange={setCaCount} />
             </label>
           </div>
-          {caMonsters.length > 0 && (
-            <ul className="flex flex-wrap gap-1.5">
-              {caMonsters.map((name) => (
-                <li
-                  key={name}
-                  className="border-osrs-bronze/40 bg-osrs-brown-dark/50 flex items-center gap-1.5 rounded border px-2 py-1 text-xs"
-                >
-                  <span className="text-osrs-parchment">{name}</span>
-                  <button
-                    type="button"
-                    onClick={() => setCaMonsters(caMonsters.filter((n) => n !== name))}
-                    className="text-osrs-parchment-dark/60 hover:text-osrs-red"
-                    aria-label={t("Remove {name}", { name })}
-                  >
-                    ×
-                  </button>
-                </li>
-              ))}
-            </ul>
+          {caMode === "named" && (
+            <CaTaskPicker
+              tasks={caCatalog.tasks}
+              loaded={caLoaded}
+              value={caNames}
+              onChange={(names) => {
+                setCaCount(caGoalAfterChange(caCount, caNames.length, names.length));
+                setCaNames(names);
+              }}
+              inputClassName={field}
+            />
           )}
-          <div className="grid gap-1 text-sm">
-            <span className="text-osrs-parchment-dark/80">{t("Tiers (all if none picked)")}</span>
-            <div className="flex flex-wrap gap-1.5">
-              {caCatalog.tiers.map((tier) => {
-                const on = caTiers.includes(tier);
-                return (
-                  <button
-                    key={tier}
-                    type="button"
-                    onClick={() =>
-                      setCaTiers(on ? caTiers.filter((t) => t !== tier) : [...caTiers, tier])
-                    }
-                    className={`rounded border px-2.5 py-1 text-xs ${
-                      on
-                        ? "border-osrs-gold bg-osrs-brown-dark text-osrs-gold"
-                        : "border-osrs-bronze/40 text-osrs-parchment-dark/70 hover:border-osrs-gold/60"
-                    }`}
-                  >
-                    {tier}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          {caMonsters.length > 0 && (
-            <p
-              className={`text-xs ${
-                caMatchCount > 0 ? "text-osrs-parchment-dark/60" : "text-osrs-red"
-              }`}
-            >
-              {caMatchCount > 0
-                ? t.plural(
-                    caMatchCount,
-                    "{count} achievement counts toward this task.",
-                    "{count} achievements count toward this task.",
-                  )
-                : t("Nothing matches that boss and tier combination.")}
+          {caMode === "named" && caNames.length > 1 && caCount > 1 && (
+            <p className="text-osrs-parchment-dark/60 text-xs">
+              {t(
+                "Each player can count an achievement once. Teammates who complete the same one each add to the total.",
+              )}
             </p>
+          )}
+          {caMode === "boss" && (
+            <>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="grid gap-1 text-sm">
+                  <span className="text-osrs-parchment-dark/80">{t("Add a boss")}</span>
+                  <input
+                    type="text"
+                    list="ca-monster-options"
+                    value={caQuery}
+                    placeholder="Zulrah, Chambers of Xeric…"
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      const match = caCatalog.monsters.find((m) => m.name === next);
+                      if (match) {
+                        if (!caMonsters.includes(match.name)) {
+                          setCaMonsters([...caMonsters, match.name]);
+                        }
+                        setCaQuery("");
+                      } else {
+                        setCaQuery(next);
+                      }
+                    }}
+                    className={field}
+                  />
+                  <datalist id="ca-monster-options">
+                    {caCatalog.monsters
+                      .filter((m) => !caMonsters.includes(m.name))
+                      .map((m) => (
+                        <option key={m.name} value={m.name}>
+                          {t.plural(m.total, "{count} achievement", "{count} achievements")}
+                        </option>
+                      ))}
+                  </datalist>
+                </label>
+              </div>
+              {caMonsters.length > 0 && (
+                <ul className="flex flex-wrap gap-1.5">
+                  {caMonsters.map((name) => (
+                    <li
+                      key={name}
+                      className="border-osrs-bronze/40 bg-osrs-brown-dark/50 flex items-center gap-1.5 rounded border px-2 py-1 text-xs"
+                    >
+                      <span className="text-osrs-parchment">{name}</span>
+                      <button
+                        type="button"
+                        onClick={() => setCaMonsters(caMonsters.filter((n) => n !== name))}
+                        className="text-osrs-parchment-dark/60 hover:text-osrs-red"
+                        aria-label={t("Remove {name}", { name })}
+                      >
+                        ×
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="grid gap-1 text-sm">
+                <span className="text-osrs-parchment-dark/80">{t("Tiers (all if none picked)")}</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {caCatalog.tiers.map((tier) => {
+                    const on = caTiers.includes(tier);
+                    return (
+                      <button
+                        key={tier}
+                        type="button"
+                        onClick={() =>
+                          setCaTiers(on ? caTiers.filter((t) => t !== tier) : [...caTiers, tier])
+                        }
+                        className={`rounded border px-2.5 py-1 text-xs ${
+                          on
+                            ? "border-osrs-gold bg-osrs-brown-dark text-osrs-gold"
+                            : "border-osrs-bronze/40 text-osrs-parchment-dark/70 hover:border-osrs-gold/60"
+                        }`}
+                      >
+                        {tier}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              {caMonsters.length > 0 && (
+                <p
+                  className={`text-xs ${
+                    caMatchCount > 0 ? "text-osrs-parchment-dark/60" : "text-osrs-red"
+                  }`}
+                >
+                  {caMatchCount > 0
+                    ? t.plural(
+                        caMatchCount,
+                        "{count} achievement counts toward this task.",
+                        "{count} achievements count toward this task.",
+                      )
+                    : t("Nothing matches that boss and tier combination.")}
+                </p>
+              )}
+            </>
           )}
         </div>
       )}
@@ -2691,6 +2765,28 @@ export function EventTaskForm({
               />
               <span className="text-osrs-parchment-dark/50 text-xs">{t("Leave empty for no limit.")}</span>
             </label>
+          )}
+          {onceEachApplies && (
+            <>
+              <label className="mt-1 flex cursor-pointer items-center gap-2 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  checked={onceEach}
+                  onChange={(e) => setOnceEach(e.target.checked)}
+                  disabled={pending}
+                />
+                <span className="text-osrs-parchment">{t("Each one counts once per team")}</span>
+              </label>
+              <p className="text-osrs-parchment-dark/60 text-xs">
+                {type === "pet_collection"
+                  ? onceEach
+                    ? t("A team gets credit once for each different pet. A second copy of the same pet adds nothing.")
+                    : t("The same pet can count more than once for a team.")
+                  : onceEach
+                    ? t("A team gets credit once for each different item. A second copy of the same item adds nothing.")
+                    : t("The same item can count more than once for a team.")}
+              </p>
+            </>
           )}
         </div>
       )}

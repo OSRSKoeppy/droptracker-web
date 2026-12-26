@@ -7393,8 +7393,8 @@ export const EventPetCategorySchema = z.object({
 });
 export type EventPetCategory = z.infer<typeof EventPetCategorySchema>;
 
-/** GET /events/meta/ca-monsters — which bosses/activities have combat
- * achievements, with per-tier counts. The counts matter: an admin picking
+/** GET /events/meta/ca-monsters — every combat achievement by name, and which
+ * bosses/activities have them, with per-tier counts. The counts matter: an admin picking
  * "Zulrah, Master" needs to see it is two tasks before saving, and the picker
  * reads the same registry the write validator resolves against, so it can
  * never offer a combination the save would reject. */
@@ -7408,7 +7408,18 @@ export const EventCaCatalogSchema = z.object({
       tiers: z.record(z.string(), z.number().int()),
     })
     .array(),
+  /** Every achievement, for picking by name. Empty from an older backend. */
+  tasks: z
+    .object({
+      name: z.string(),
+      tier: z.string(),
+      monster: z.string(),
+      description: z.string(),
+    })
+    .array()
+    .default([]),
 });
+export type EventCaTask = z.infer<typeof EventCaCatalogSchema>["tasks"][number];
 export type EventCaCatalog = z.infer<typeof EventCaCatalogSchema>;
 
 /** GET /events/meta/slayer-masters — the slayer masters a slayer_target task
