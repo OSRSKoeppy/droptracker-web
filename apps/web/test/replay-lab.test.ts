@@ -4,7 +4,17 @@ import { mkdir, mkdtemp, readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { MAX_CLIP_BYTES, replayLabClips, replayLabFile, replayLabKeyOk, replayLabStore } from "@/lib/replay-lab";
+import { gzipSync } from "node:zlib";
+import {
+  MAX_CLIP_BYTES,
+  replayLabClipId,
+  replayLabClips,
+  replayLabFile,
+  replayLabKeyOk,
+  replayLabMayOpen,
+  replayLabOwns,
+  replayLabStore,
+} from "@/lib/replay-lab";
 
 test("replay lab serves only its listed files", () => {
   assert.equal(replayLabFile(undefined)?.name, "index.html");
@@ -42,4 +52,44 @@ test("uploads are bounded", async () => {
   assert.equal(await replayLabStore(new Uint8Array(MAX_CLIP_BYTES + 1), dir), 413);
   for (let i = 0; i < 10; i++) assert.equal(typeof (await replayLabStore(new Uint8Array([0x1f, 0x8b]), dir)), "string");
   assert.equal(await replayLabStore(new Uint8Array([0x1f, 0x8b]), dir), 429);
+});
+
+const tester = (...names: string[]) => ({ all: false as const, names });
+
+test("a tester owns only clips under their own account names", () => {
+  assert.equal(replayLabOwns({ all: true }, undefined), true);
+  assert.equal(replayLabOwns(tester("My Name Joel"), "my_name joel"), true);
+  assert.equal(replayLabOwns(tester("a-b c"), "A B_C"), true);
+  for (const other of ["someone else", "", " ", undefined, null, 5, ["my name joel"]])
+    assert.equal(replayLabOwns(tester("my name joel"), other), false);
+  assert.equal(replayLabOwns(tester(), "anyone"), false);
+  assert.equal(replayLabOwns(tester(""), ""), false, "an empty name matches nobody");
+});
+
+test("a tester's list and files leave out other players' clips", async () => {
+  const dir = await lab();
+  await mkdir(path.join(dir, "clips"));
+  await mkdir(path.join(dir, "inbox"));
+  const mine = "20261227100000-aaaaaaaa", theirs = "20261227100001-bbbbbbbb", broken = "20261227100002-cccccccc";
+  await writeFile(path.join(dir, "clips", `${mine}.json`), '{"name":"Zezima","from":5}');
+  await writeFile(path.join(dir, "clips", `${theirs}.json`), '{"name":"Other","from":5}');
+  await writeFile(path.join(dir, "clips", `${broken}.json`), "{");
+  const waiting = (name: string) => gzipSync(JSON.stringify({ v: 1, name, moments: [], rows: "x".repeat(5000) }));
+  await writeFile(path.join(dir, "inbox", "20261227100003-dddddddd.json.gz"), waiting("zezima"));
+  await writeFile(path.join(dir, "inbox", "20261227100004-eeeeeeee.json.gz"), waiting("Other"));
+  await writeFile(path.join(dir, "inbox", "20261227100005-ffffffff.json.gz"), new Uint8Array([0x1f, 0x8b, 8]));
+
+  const me = tester("zezima");
+  assert.deepEqual(await replayLabClips(dir, me), [
+    { id: "20261227100003-dddddddd", waiting: true },
+    { name: "Zezima", from: 5, id: mine },
+  ]);
+  assert.equal((await replayLabClips(dir)).length, 6, "a site admin sees everything");
+  assert.equal(await replayLabMayOpen(me, mine, dir), true);
+  for (const id of [theirs, broken, "20261227100009-99999999", "../upload-key.sha256"])
+    assert.equal(await replayLabMayOpen(me, id, dir), false);
+  assert.equal(await replayLabMayOpen({ all: true }, theirs, dir), true);
+  assert.equal(replayLabClipId(["clip", mine]), mine);
+  for (const bad of [["clip"], ["clip", "x"], ["clips"], undefined]) assert.equal(replayLabClipId(bad), null);
+  assert.equal(replayLabFile(["mp4"])?.name, "mp4.js");
 });

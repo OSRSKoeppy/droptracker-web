@@ -1,9 +1,12 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, readdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { constants, inflateRawSync } from "node:zlib";
 
 /**
- * Replay lab: a private feasibility demo of 3D fight replays, at /replay-lab.
+ * Replay lab: a test of 3D fight replays, at /replay-lab, for Bug Testers and
+ * site admins. A tester sees the clips from their own accounts; a site admin
+ * sees every clip.
  *
  * Clips arrive from a test build of the plugin into `inbox/`; a systemd path
  * unit (scripts/replay-lab/) has the dev box turn each into a bundle in
@@ -19,6 +22,7 @@ const FILES: Readonly<Record<string, { name: string; type: string }>> = {
   "": { name: "index.html", type: "text/html; charset=utf-8" },
   viewer: { name: "viewer.js", type: "text/javascript; charset=utf-8" },
   runtime: { name: "runtime.js", type: "text/javascript; charset=utf-8" },
+  mp4: { name: "mp4.js", type: "text/javascript; charset=utf-8" },
   wasm: { name: "viewer.wasm", type: "application/wasm" },
   doom: { name: "doom.bundle.gz", type: "application/gzip" },
   gauntlet: { name: "gauntlet.bundle.gz", type: "application/gzip" },
@@ -38,8 +42,62 @@ export function replayLabFile(segments: readonly string[] | undefined) {
   return Object.hasOwn(FILES, key) ? FILES[key]! : null;
 }
 
+/**
+ * Who is looking. A site admin sees every clip. A tester sees the clips whose
+ * player is one of their own accounts.
+ *
+ * The name comes from the clip itself, and every test build uploads with the
+ * same key. So a tester could put a clip under someone else's name, but can
+ * never read a clip that is not under their own.
+ */
+export type ReplayLabViewer = { all: true } | { all: false; names: readonly string[] };
+
+/** The game treats spaces, underscores and hyphens in a name as the same. */
+const plainName = (name: string) => name.replace(/[\u00a0_-]/g, " ").trim().toLowerCase();
+
+export function replayLabOwns(viewer: ReplayLabViewer, clipName: unknown) {
+  if (viewer.all) return true;
+  if (typeof clipName !== "string" || !plainName(clipName)) return false;
+  return viewer.names.some((n) => plainName(n) === plainName(clipName));
+}
+
+/** The id of the clip a /replay-lab path asks for, if it asks for one. */
+export function replayLabClipId(segments: readonly string[] | undefined) {
+  return segments?.length === 2 && segments[0] === "clip" && CLIP_ID.test(segments[1]!) ? segments[1]! : null;
+}
+
+/** Whether this viewer may open a finished clip. An unreadable clip belongs to nobody. */
+export async function replayLabMayOpen(viewer: ReplayLabViewer, id: string, dir = REPLAY_LAB_DIR) {
+  if (viewer.all) return true;
+  if (!CLIP_ID.test(id)) return false;
+  try {
+    return replayLabOwns(viewer, JSON.parse(await readFile(path.join(dir, "clips", `${id}.json`), "utf8")).name);
+  } catch {
+    return false;
+  }
+}
+
+/** Whose clip is waiting in the inbox. The plugin writes the name first, so the start of the file is enough. */
+async function waitingName(file: string) {
+  try {
+    const handle = await open(file);
+    try {
+      const head = Buffer.alloc(2048);
+      const { bytesRead } = await handle.read(head, 0, head.length, 0);
+      // Past the ten byte gzip header; the plugin sets none of its optional fields.
+      const text = inflateRawSync(head.subarray(10, bytesRead), { finishFlush: constants.Z_SYNC_FLUSH }).toString("utf8");
+      const found = /"name":("(?:[^"\\]|\\.){1,40}")/.exec(text);
+      return found ? (JSON.parse(found[1]!) as string) : null;
+    } finally {
+      await handle.close();
+    }
+  } catch {
+    return null;
+  }
+}
+
 /** Newest first: what the converter has written about each clip, and what it has yet to do. */
-export async function replayLabClips(dir = REPLAY_LAB_DIR) {
+export async function replayLabClips(dir = REPLAY_LAB_DIR, viewer: ReplayLabViewer = { all: true }) {
   const list = (sub: string) => readdir(path.join(dir, sub)).catch(() => [] as string[]);
   const ids = (names: string[], end: string) =>
     names.filter((n) => n.endsWith(end) && CLIP_ID.test(n.slice(0, -end.length))).map((n) => n.slice(0, -end.length));
@@ -53,8 +111,14 @@ export async function replayLabClips(dir = REPLAY_LAB_DIR) {
     }),
   );
   const known = new Set(done.map((c) => c.id));
-  const waiting = ids(await list("inbox"), ".json.gz").filter((id) => !known.has(id));
-  return [...done, ...waiting.map((id) => ({ id, waiting: true }))].sort((a, b) => b.id.localeCompare(a.id));
+  let waiting = ids(await list("inbox"), ".json.gz").filter((id) => !known.has(id));
+  if (!viewer.all) {
+    const whose = await Promise.all(waiting.map((id) => waitingName(path.join(dir, "inbox", `${id}.json.gz`))));
+    waiting = waiting.filter((_, i) => replayLabOwns(viewer, whose[i]));
+  }
+  return [...done.filter((c) => replayLabOwns(viewer, c.name)), ...waiting.map((id) => ({ id, waiting: true }))].sort(
+    (a, b) => b.id.localeCompare(a.id),
+  );
 }
 
 /** Only the test build carries the key; the server keeps its hash. */

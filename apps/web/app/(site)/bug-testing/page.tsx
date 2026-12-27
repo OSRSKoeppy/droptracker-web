@@ -88,14 +88,20 @@ export default async function BugTestingPage() {
             {t("The newest DropTracker plugin build, before it reaches the Plugin Hub.")}
           </p>
         </div>
-        {data.is_staff && (
-          <Link
-            href={"/admin/testers" as Route}
-            className="text-osrs-gold-bright text-sm hover:underline"
-          >
-            Tester activity
-          </Link>
-        )}
+        <div className="flex flex-wrap gap-x-4 gap-y-1">
+          {/* A file route, not a page, so a plain link. */}
+          <a href="/replay-lab" className="text-osrs-gold-bright text-sm hover:underline">
+            {t("Your video clips")}
+          </a>
+          {data.is_staff && (
+            <Link
+              href={"/admin/testers" as Route}
+              className="text-osrs-gold-bright text-sm hover:underline"
+            >
+              Tester activity
+            </Link>
+          )}
+        </div>
       </div>
 
       {current ? (

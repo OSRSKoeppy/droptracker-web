@@ -1,22 +1,30 @@
 /**
- * Site-admin-only replay demo (see lib/replay-lab.ts). The check runs for every
- * file, not just the page. Everyone else gets a plain 404, and nothing here may
- * be cached by Cloudflare or it would reach visitors who skipped the check.
+ * Replay test page for Bug Testers and site admins (see lib/replay-lab.ts).
+ * The check runs for every file, not just the page. A tester gets only the
+ * clips from their own accounts. Everyone else gets a plain 404, and nothing
+ * here may be cached by Cloudflare or it would reach visitors who skipped the
+ * check.
  */
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { NextResponse } from "next/server";
+import type { Me } from "@droptracker/api-types";
+import { ApiError } from "@/lib/api";
+import { apiGet } from "@/lib/api/_client";
 import { getUser } from "@/lib/auth";
 import { env } from "@/lib/env";
 import {
   MAX_CLIP_BYTES,
   REPLAY_LAB_DIR,
+  replayLabClipId,
   replayLabClips,
   replayLabFile,
   replayLabKeyOk,
+  replayLabMayOpen,
   replayLabStore,
+  type ReplayLabViewer,
 } from "@/lib/replay-lab";
 
 export const dynamic = "force-dynamic";
@@ -24,18 +32,52 @@ export const dynamic = "force-dynamic";
 const PRIVATE = { "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow" };
 const notFound = () => new Response("Not found", { status: 404, headers: PRIVATE });
 
+const redirectTo = (to: string) =>
+  NextResponse.redirect(new URL(to, env.siteUrl), { status: 302, headers: PRIVATE });
+
+/**
+ * The page asks for its clip list every few seconds, and each file is checked
+ * too, so a tester's answer is kept for a minute. Only a clear yes or no from
+ * the Web API is kept. Taking the badge away takes effect within that minute.
+ */
+const TESTER_TTL_MS = 60_000;
+const testers = new Map<number, { yes: boolean; until: number }>();
+
+/** The test build download has the same rule: an active Bug Tester badge, or a developer. */
+async function isTester(userId: number): Promise<boolean> {
+  const now = Date.now();
+  const kept = testers.get(userId);
+  if (kept && kept.until > now) return kept.yes;
+  let yes: boolean;
+  try {
+    await apiGet("/tester-builds", { authed: true });
+    yes = true;
+  } catch (err) {
+    if (!(err instanceof ApiError && err.status === 403)) return false;
+    yes = false;
+  }
+  if (testers.size > 5000) testers.clear();
+  testers.set(userId, { yes, until: now + TESTER_TTL_MS });
+  return yes;
+}
+
+async function viewerFor(user: Me): Promise<ReplayLabViewer | null> {
+  if (user.is_superadmin) return { all: true };
+  if (!(await isTester(user.user_id))) return null;
+  return { all: false, names: user.players.map((p) => p.name) };
+}
+
 export async function GET(_req: Request, { params }: { params: Promise<{ file?: string[] }> }) {
   const user = await getUser();
-  if (!user) {
-    return NextResponse.redirect(new URL("/api/auth/login?redirect=%2Freplay-lab", env.siteUrl), {
-      status: 302,
-      headers: PRIVATE,
-    });
-  }
+  if (!user) return redirectTo("/api/auth/login?redirect=%2Freplay-lab");
   const segments = (await params).file;
-  if (user.is_superadmin && segments?.join("/") === "clips")
-    return NextResponse.json(await replayLabClips(), { headers: PRIVATE });
-  const file = user.is_superadmin ? replayLabFile(segments) : null;
+  const viewer = await viewerFor(user);
+  // The bug testing page explains who this is for and how to join.
+  if (!viewer) return segments?.length ? notFound() : redirectTo("/bug-testing");
+  if (segments?.join("/") === "clips")
+    return NextResponse.json(await replayLabClips(REPLAY_LAB_DIR, viewer), { headers: PRIVATE });
+  const clipId = replayLabClipId(segments);
+  const file = clipId && !(await replayLabMayOpen(viewer, clipId)) ? null : replayLabFile(segments);
   if (!file) return notFound();
   try {
     const full = path.join(REPLAY_LAB_DIR, file.name);

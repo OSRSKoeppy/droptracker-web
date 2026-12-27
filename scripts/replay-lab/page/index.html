@@ -44,12 +44,15 @@
     <button id="play">Pause</button>
     <input id="seek" type="range" min="0" value="0" aria-label="Position in the replay">
     <label>Speed <select id="speed"><option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option></select></label>
+    <button id="export">Export video</button>
   </div>
-  <p>Get the test build from <a href="/bug-testing">the bug testing page</a>, then use "Clip now" or "Start recording" in the DropTracker panel's Extras tab. The clip shows up here by itself. Other players' names and chat are always left out here.</p>
+  <p id="exported" role="status" hidden></p>
+  <p>Get the test build from <a href="/bug-testing">the bug testing page</a>, then use "Clip now" or "Start recording" in the DropTracker panel's Extras tab. The clip shows up here by itself. You see the clips from your own accounts. Other players' names and chat are always left out here.</p>
   <p id="about"></p>
-  <p>Drag to orbit, or turn off "Player's view", for your own camera around the player. Scroll or pinch to zoom. Right-drag or shift-drag to pan. Space plays and pauses.</p>
+  <p>Drag to orbit, or turn off "Player's view", for your own camera around the player. Scroll or pinch to zoom. Right-drag or shift-drag to pan. Space plays and pauses. "Export video" saves the clip as an MP4 file, made in your browser from the player's view.</p>
   <details><summary>Credits</summary><pre>Rendering code and demo clips from HC Kill Cam (github.com/Dextiz/hcw-killcam).
 Destination arrow from Improved Tile Indicators (github.com/LeikvollE/tileindicators), Copyright (c) 2021, LeikvollE, under the same license.
+MP4 files are written with mp4-muxer (github.com/Vanilagy/mp4-muxer), Copyright (c) 2023 Vanilagy, MIT License.
 
 BSD 2-Clause License
 
@@ -508,7 +511,7 @@ function speak(port, scale) {
 }
 
 /** Fits the picture into the player's game window, and draws the mouse over it. */
-function overlay() {
+function overlay(exact) {
   const s = own ? api.screen(time | 0) : [], w = s[0] || canvas.width, h = s[1] || canvas.height, port = own && s[4] ? s.slice(2, 6) : [0, 0, w, h];
   const next = [w, h, ...port].join();
   if (next !== shape) {
@@ -517,14 +520,15 @@ function overlay() {
     $('stage').style.maxWidth = 'calc(86vh * ' + w / h + ')';
     Object.assign(canvas.style, { left: port[0] / w * 100 + '%', top: port[1] / h * 100 + '%', width: port[2] / w * 100 + '%', height: port[3] / h * 100 + '%' });
   }
-  const dpr = devicePixelRatio || 1, W = Math.round(over.clientWidth * dpr), H = Math.round(over.clientHeight * dpr);
+  // A video gets one picture point per game pixel, whatever size the page shows it at.
+  const dpr = exact ? 1 : devicePixelRatio || 1, W = exact ? w : Math.round(over.clientWidth * dpr), H = exact ? h : Math.round(over.clientHeight * dpr);
   if (over.width !== W || over.height !== H) { over.width = W; over.height = H; }
   o.setTransform(1, 0, 0, 1, 0, 0);
   o.clearRect(0, 0, W, H);
   if (!own) {
     o.setTransform(W / w, 0, 0, H / h, 0, 0);
     markers(port);
-    return;
+    return [w, h, port];
   }
   const k = W / w, [mx, my, button, keys, zoom, yaw] = s.slice(6);
   o.setTransform(k, 0, 0, k, 0, 0);
@@ -565,13 +569,14 @@ function overlay() {
     o.fillStyle = '#ffb83f'; o.fillText(name, x + 7 * z, h - 19.5 * z);
     x += wide + 5 * z;
   });
+  return [w, h, port];
 }
 
 let audio = null, soundOn = false;
 const buffers = new Map();
-function buffer(id) {
+function buffer(id, on = audio) {
   if (!buffers.has(id)) {
-    const raw = api.sound(id), b = raw.length ? audio.createBuffer(1, raw.length, 22050) : null;
+    const raw = api.sound(id), b = raw.length ? on.createBuffer(1, raw.length, 22050) : null;
     if (b) { const to = b.getChannelData(0); for (let i = 0; i < raw.length; i++) to[i] = raw[i] / 128; }
     buffers.set(id, b);
   }
@@ -625,6 +630,7 @@ const label = c => [c.name, c.moments?.map(m => m[1]).join(' + '), when(c.id)].f
 
 /** Keeps the list current. Opens a clip that finished while you were here. */
 async function refresh(first) {
+  if (exporting) return;
   let list;
   try {
     const r = await fetch(base + 'clips');
@@ -670,22 +676,180 @@ async function open(name) {
   } catch (e) { if (mine === turn) say('Could not open this clip. ' + e.message); console.error(e); }
 }
 
-function draw() {
+function draw(exact) {
   const a = performance.now(), real = time;
   for (const [from, until] of holds) if (time >= from && time < until) time = from;
-  try { paintFrame(); } finally { time = real; }
-  ms = ms ? ms * .9 + (performance.now() - a) * .1 : performance.now() - a;
+  try { return paintFrame(exact); } finally { time = real; ms = ms ? ms * .9 + (performance.now() - a) * .1 : performance.now() - a; }
 }
 
-function paintFrame() {
+function paintFrame(exact) {
   const f = api.frame(time | 0);
   for (let i = 0; i < px.length; i++) { const p = f[i]; px[i] = 0xff000000 | (p & 255) << 16 | p & 0xff00 | p >> 16 & 255; }
   g.putImageData(image, 0, 0);
-  overlay();
+  return overlay(exact);
 }
 
+// ---- saving the clip as a video ----
+const FPS = 30, LARGEST = 1920 * 1080;
+let exporting = null;
+/** Lets the page breathe between frames. Unlike a timer, this is not slowed down in a background tab. */
+const breathe = () => new Promise(done => { const c = new MessageChannel(); c.port1.onmessage = () => done(); c.port2.postMessage(0); });
+
+/** Everything that sounded in the clip, mixed into one track. */
+async function soundtrack(seconds) {
+  if (!sounds.length && !loops.length) return null;
+  const mix = new OfflineAudioContext(1, Math.ceil(seconds * 48000), 48000);
+  let any = false;
+  const wire = (id, volume) => {
+    const b = buffer(id, mix);
+    if (!b) return null;
+    const source = mix.createBufferSource(), gain = mix.createGain();
+    source.buffer = b; gain.gain.value = volume;
+    source.connect(gain).connect(mix.destination); any = true;
+    return { source, gain };
+  };
+  for (const [at, id, volume] of sounds) if (at > start && at <= duration) wire(id, volume / 127 * .6)?.source.start((at - start) / 1000);
+  for (const loop of loops) {
+    const r = wire(loop.id, 0);
+    if (!r) continue;
+    r.source.loop = true; r.source.start();
+    for (const [at, v] of loop.all) if (at <= duration) r.gain.gain.setTargetAtTime(v / 127 * .6, Math.max(0, (at - start) / 1000), .1);
+  }
+  return any ? mix.startRendering() : null;
+}
+
+async function firstSupported(Encoder, configs) {
+  if (typeof Encoder === 'undefined') return null;
+  for (const c of configs) { try { if ((await Encoder.isConfigSupported(c)).supported) return c; } catch { /* next */ } }
+  return null;
+}
+
+/** Draws every frame of the open clip as the player saw it and packs them into an MP4. */
+async function makeVideo(job) {
+  const began = performance.now(), spent = { draw: 0, encode: 0, sound: 0 };
+  const [w0, h0] = draw(true), fit = Math.min(1, Math.sqrt(LARGEST / (w0 * h0)));
+  // H.264 wants even sizes.
+  const W = Math.max(2, Math.round(w0 * fit / 2) * 2), H = Math.max(2, Math.round(h0 * fit / 2) * 2);
+  const bitrate = Math.round(Math.min(12e6, Math.max(2e6, W * H * FPS * .12)));
+  const video = await firstSupported(globalThis.VideoEncoder, ['avc1.640028', 'avc1.4d0028', 'avc1.42001f', 'avc1.640033']
+    .map(codec => ({ codec, width: W, height: H, bitrate, framerate: FPS, latencyMode: 'quality', avc: { format: 'avc' } })));
+  if (!video) throw new Error('This browser cannot make MP4 videos. Chrome and Edge can.');
+  const { Muxer, ArrayBufferTarget } = await import(base + 'mp4');
+
+  let a = performance.now();
+  const seconds = (duration - start) / 1000, sound = await soundtrack(seconds);
+  const voice = sound && await firstSupported(globalThis.AudioEncoder, ['mp4a.40.2', 'opus'].map(codec => ({ codec, sampleRate: 48000, numberOfChannels: 1, bitrate: 96000 })));
+  spent.sound = performance.now() - a;
+
+  const muxer = new Muxer({
+    target: new ArrayBufferTarget(), fastStart: 'in-memory', firstTimestampBehavior: 'offset',
+    video: { codec: 'avc', width: W, height: H, frameRate: FPS },
+    ...(voice ? { audio: { codec: voice.codec === 'opus' ? 'opus' : 'aac', numberOfChannels: 1, sampleRate: 48000 } } : {}),
+  });
+  let failed = null;
+  const encoder = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: e => { failed = e; } });
+  encoder.configure(video);
+  try {
+    const sheet = new OffscreenCanvas(W, H), s = sheet.getContext('2d', { alpha: false });
+    const frames = Math.max(1, Math.round(seconds * FPS));
+    for (let i = 0; i < frames; i++) {
+      if (job.stop || failed) break;
+      a = performance.now();
+      time = start + i * 1000 / FPS;
+      const [w, h, port] = draw(true);
+      s.setTransform(W / w, 0, 0, H / h, 0, 0);
+      s.fillStyle = '#000'; s.fillRect(0, 0, w, h);
+      // The 3D picture is stretched to the game's viewport, as on the page.
+      s.imageSmoothingEnabled = port[2] !== canvas.width || W !== w;
+      s.drawImage(canvas, port[0], port[1], port[2], port[3]);
+      s.drawImage(over, 0, 0, w, h);
+      const b = performance.now();
+      const frame = new VideoFrame(sheet, { timestamp: Math.round(i * 1e6 / FPS), duration: Math.round(1e6 / FPS) });
+      encoder.encode(frame, { keyFrame: i % (FPS * 2) === 0 });
+      frame.close();
+      // The timer is there because an encoder that fails never says it has caught up.
+      while (encoder.encodeQueueSize > 2 && !failed) await new Promise(done => { encoder.addEventListener('dequeue', done, { once: true }); setTimeout(done, 500); });
+      spent.draw += b - a; spent.encode += performance.now() - b;
+      job.progress?.((i + 1) / frames);
+      await breathe();
+    }
+    if (failed) throw failed;
+    if (job.stop) return null;
+    a = performance.now();
+    await encoder.flush();
+    spent.encode += performance.now() - a;
+    if (failed) throw failed;
+    if (voice) {
+      a = performance.now();
+      const tracks = new AudioEncoder({ output: (chunk, meta) => muxer.addAudioChunk(chunk, meta), error: e => { failed = e; } });
+      tracks.configure(voice);
+      const all = sound.getChannelData(0), step = 48000;
+      for (let at = 0; at < all.length; at += step) {
+        const data = new AudioData({ format: 'f32-planar', sampleRate: 48000, numberOfChannels: 1, numberOfFrames: Math.min(step, all.length - at), timestamp: Math.round(at / 48000 * 1e6), data: all.subarray(at, at + step) });
+        tracks.encode(data); data.close();
+      }
+      await tracks.flush(); tracks.close();
+      spent.sound += performance.now() - a;
+      if (failed) throw failed;
+    }
+    muxer.finalize();
+    const file = new Blob([muxer.target.buffer], { type: 'video/mp4' });
+    return { file, width: W, height: H, frames, seconds, codec: video.codec, sound: voice ? voice.codec : sound ? 'not supported' : 'none', bitrate, bytes: file.size,
+      ms: { total: performance.now() - began, draw: spent.draw, encode: spent.encode, sound: spent.sound } };
+  } finally {
+    if (encoder.state !== 'closed') encoder.close();
+  }
+}
+
+function exportName() {
+  const picked = $('clip').selectedOptions[0], id = $('clip').value.replace('clip/', ''), c = clips.get(id);
+  const words = (c?.moments?.map(m => m[1]).join(' ') || picked?.textContent || 'replay').replace(/[^\w]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+  return 'droptracker-' + (words || 'replay') + (c ? '-' + id.slice(0, 14) : '') + '.mp4';
+}
+
+/** Runs an export with the page's controls held still, then puts everything back. */
+async function exportVideo(save = true) {
+  if (!ready || exporting) return null;
+  const job = exporting = { stop: false }, was = { time, playing, own, marked }, note = $('exported');
+  const held_ = ['clip', 'seek', 'play', 'speed', 'reset', 'marks'].map($);
+  setPlaying(false); quiet();
+  for (const c of held_) c.disabled = true;
+  $('export').textContent = 'Cancel export';
+  note.hidden = false; note.textContent = 'Making the video…';
+  // The video is the player's own view whenever the clip has one.
+  if (hasView && !own) setOwn(true);
+  let shownAt = 0;
+  job.progress = part => { const now = performance.now(); if (now - shownAt > 200 || part === 1) { shownAt = now; note.textContent = 'Making the video… ' + Math.floor(part * 100) + '%. Keep this tab open.'; $('seek').value = time; } };
+  try {
+    const made = await makeVideo(job);
+    if (!made) { note.textContent = 'Export cancelled.'; return null; }
+    const quietly = made.sound === 'not supported' ? ' This browser could not add the sound.' : made.sound === 'opus' ? ' Its sound is Opus, which some phones and older players cannot play.' : '';
+    note.textContent = 'Saved a ' + made.seconds.toFixed(0) + ' second video, ' + made.width + ' x ' + made.height + ', ' + (made.bytes / 1048576).toFixed(1) + ' MB. It took ' + (made.ms.total / 1000).toFixed(0) + ' seconds.' + quietly;
+    if (save) {
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(made.file); link.download = exportName();
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    }
+    return made;
+  } catch (e) {
+    note.textContent = 'The video could not be made. ' + e.message; console.error(e);
+    return null;
+  } finally {
+    exporting = null;
+    for (const c of held_) c.disabled = false;
+    $('export').textContent = 'Export video';
+    if (was.own !== own) setOwn(was.own);
+    shape = ''; time = was.time; $('seek').value = time; dirty = true;
+    setPlaying(was.playing);
+  }
+}
+$('export').onclick = () => { if (exporting) exporting.stop = true; else exportVideo(); };
+// For tests and for measuring how long a video takes.
+window.lab = { exportVideo, get api() { return api; }, overlay };
+
 function loop(now) {
-  if (ready) {
+  if (ready && !exporting) {
     if (playing) { const was = time; time += Math.min(250, now - last) * $('speed').value; hear(was, time); if (time > duration) time = start; $('seek').value = time; }
     ambience();
     if (playing || dirty) {
@@ -698,7 +862,7 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 
-function camera(op, a, b) { if (ready) { if (own) setOwn(false); api.camera(op, a | 0, b | 0); dirty = true; } }
+function camera(op, a, b) { if (ready && !exporting) { if (own) setOwn(false); api.camera(op, a | 0, b | 0); dirty = true; } }
 function setPlaying(on) { playing = on; $('play').textContent = on ? 'Pause' : 'Play'; }
 
 const held = new Map();
@@ -727,7 +891,7 @@ addEventListener('resize', () => { dirty = true; });
 $('play').onclick = () => setPlaying(!playing);
 $('seek').oninput = () => { time = +$('seek').value; setPlaying(false); dirty = true; };
 $('clip').onchange = () => open($('clip').value);
-addEventListener('keydown', e => { if (e.code === 'Space' && !/SELECT|BUTTON/.test(e.target.tagName)) { e.preventDefault(); setPlaying(!playing); } });
+addEventListener('keydown', e => { if (e.code === 'Space' && !exporting && !/SELECT|BUTTON/.test(e.target.tagName)) { e.preventDefault(); setPlaying(!playing); } });
 
 try { await boot(); requestAnimationFrame(loop); await refresh(true); await open($('clip').value); }
 catch (e) { say('The viewer could not start. ' + e.message); console.error(e); }
