@@ -514,5 +514,9 @@
   "obtained": "verkregen",
   "Formerly {name}": "Voorheen {name}",
   "Formerly {name} and {count} more": "Voorheen {name} en nog {count}",
-  "until {date}": "tot {date}"
+  "until {date}": "tot {date}",
+  "Save image": "Afbeelding opslaan",
+  "Saving image…": "Afbeelding opslaan…",
+  "Save this character as a PNG with a transparent background": "Sla dit personage op als PNG met een transparante achtergrond",
+  "Could not save the image. Try again.": "Kon de afbeelding niet opslaan. Probeer het opnieuw."
 }

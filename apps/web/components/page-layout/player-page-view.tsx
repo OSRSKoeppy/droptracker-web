@@ -389,6 +389,7 @@ function renderPlayerBlock(block: PageBlock, ctx: PlayerPageContext, light: bool
       return (
         <ProfileShowcase
           playerId={player.id}
+          playerName={player.name}
           modelFingerprint={player.model_fingerprint}
           modelHasPet={player.model_has_pet}
           collectionLog={ctx.collectionLog}

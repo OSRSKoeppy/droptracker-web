@@ -14,10 +14,8 @@
 import { useEffect, useRef, useState } from "react";
 
 import { frameCharacter } from "@/lib/character-framing";
+import { loadCharacterScene } from "@/lib/character-scene";
 import { useT } from "@/lib/i18n/areas/players";
-
-/** Space between the player and their pet, as a fraction of the player's height. */
-const PET_GAP = 0.1;
 
 export type CharacterModelProps = {
   /** Public URL of the binary glTF to draw. */
@@ -129,20 +127,24 @@ export function CharacterModel({
     let cleanup: (() => void) | undefined;
 
     (async () => {
-      const THREE = await import("three");
-      const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
-
+      const character = await loadCharacterScene(src, petSrc);
       const mount = mountRef.current;
-      if (!mount || disposed) return;
-
-      const scene = new THREE.Scene();
+      if (!mount || disposed) {
+        character?.dispose();
+        return;
+      }
+      if (!character) {
+        setFailed(true);
+        return;
+      }
+      const { THREE, scene, root } = character;
 
       // Transparent background: the still is composited onto a Discord embed
       // and the viewer onto a card, neither of which wants a grey box.
       const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       // Whatever the observer last measured — in responsive mode the container
-      // has usually been sized before three.js finishes loading.
+      // has usually been sized before the model finishes loading.
       const { w: w0, h: h0 } = sizeRef.current;
       renderer.setSize(w0, h0);
       renderer.setClearColor(0x000000, 0);
@@ -150,63 +152,8 @@ export function CharacterModel({
       renderer.domElement.style.flexShrink = "0";
       mount.appendChild(renderer.domElement);
 
-      // Flat, even lighting. Game models carry their own baked vertex colours,
-      // so dramatic lighting only fights them.
-      scene.add(new THREE.AmbientLight(0xffffff, 2.2));
-      const key = new THREE.DirectionalLight(0xffffff, 1.1);
-      key.position.set(1, 2, 3);
-      scene.add(key);
-
       const camera = new THREE.PerspectiveCamera(35, w0 / h0, 0.1, 5000);
       cameraRef.current = camera;
-      const root = new THREE.Group();
-      scene.add(root);
-
-      const loader = new GLTFLoader();
-
-      const load = (url: string) =>
-        new Promise<InstanceType<typeof THREE.Group> | null>((resolve) => {
-          loader.load(
-            url,
-            (gltf) => resolve(gltf.scene),
-            undefined,
-            () => resolve(null),
-          );
-        });
-
-      const [playerScene, petScene] = await Promise.all([
-        load(src),
-        petSrc ? load(petSrc) : Promise.resolve(null),
-      ]);
-
-      if (disposed) return;
-      if (!playerScene) {
-        setFailed(true);
-        return;
-      }
-
-      // No axis flip here: the exporter already converts to glTF's convention
-      // (ModelMeshBuilder negates Y and Z when writing vertices). Flipping again
-      // renders the character upside down, which is exactly what it did.
-      root.add(playerScene);
-
-      if (petScene) {
-        // Both models are exported standing on their own origin, so as loaded
-        // the pet is inside the player. Stand it just clear of the player's
-        // side, measured from the two boxes rather than by a fixed distance:
-        // the exporter scales each model's node to tiles (1/128), so a constant
-        // is in the wrong unit. A fixed 20 here put every pet twenty tiles
-        // away, and framing both shrank the player to a speck.
-        const playerBox = new THREE.Box3().setFromObject(playerScene);
-        const petBox = new THREE.Box3().setFromObject(petScene);
-        const gap = (playerBox.max.y - playerBox.min.y) * PET_GAP;
-        const offset = playerBox.max.x - petBox.min.x + gap;
-        // Either side of root's origin, which is what the model turns about:
-        // the pair revolves together instead of the pet orbiting the player.
-        playerScene.position.x = -offset / 2;
-        petScene.position.x = offset / 2;
-        root.add(petScene);
-      }
 
       // Three-quarter view: straight on hides the weapon, side-on hides the face.
       const turn = Math.PI * 0.18;
@@ -264,15 +211,7 @@ export function CharacterModel({
         if (renderer.domElement.parentNode === mount) {
           mount.removeChild(renderer.domElement);
         }
-        scene.traverse((obj) => {
-          const mesh = obj as unknown as {
-            geometry?: { dispose: () => void };
-            material?: { dispose: () => void } | { dispose: () => void }[];
-          };
-          mesh.geometry?.dispose();
-          if (Array.isArray(mesh.material)) mesh.material.forEach((m) => m.dispose());
-          else mesh.material?.dispose();
-        });
+        character.dispose();
       };
     })().catch(() => setFailed(true));
 
