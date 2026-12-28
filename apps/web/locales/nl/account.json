@@ -884,5 +884,22 @@
   "Server stats": "Serverstatistieken",
   "Temp voice": "Tijdelijke spraakkanalen",
   "Tickets": "Tickets",
-  "Visit guildtracker.app": "Naar guildtracker.app"
+  "Visit guildtracker.app": "Naar guildtracker.app",
+  "Clips": "Clips",
+  "Clips ({count})": "Clips ({count})",
+  "← My accounts": "← Mijn accounts",
+  "{player}'s clips": "Clips van {player}",
+  "Clips you recorded with the DropTracker plugin. Only you can see them, and other players' names and chat are left out.": "Clips die je met de DropTracker-plugin hebt opgenomen. Alleen jij kunt ze zien, en namen en chat van andere spelers staan er niet in.",
+  "Couldn't delete the clip. Please try again.": "De clip kon niet worden verwijderd. Probeer het opnieuw.",
+  "No clips yet": "Nog geen clips",
+  "Turn on video clips on the Recorder tab of the DropTracker plugin. Your clips show up here after they are recorded.": "Zet videoclips aan op het tabblad Recorder van de DropTracker-plugin. Je clips verschijnen hier nadat ze zijn opgenomen.",
+  "Your own recordings: {used} of {max}. Delete one to make room for another.": "Je eigen opnames: {used} van {max}. Verwijder er een om ruimte te maken voor een nieuwe.",
+  "Clips of achievements: the newest {max} are kept.": "Clips van prestaties: de nieuwste {max} worden bewaard.",
+  "Recorded clip": "Opgenomen clip",
+  "Delete this clip for good?": "Deze clip definitief verwijderen?",
+  "Deleting…": "Verwijderen…",
+  "Delete": "Verwijderen",
+  "Watch {clip}": "{clip} bekijken",
+  "Watch": "Bekijken",
+  "Delete {clip}": "{clip} verwijderen"
 }

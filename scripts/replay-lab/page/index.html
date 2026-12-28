@@ -27,9 +27,10 @@
   p, details { color: #a39a88; } pre { white-space: pre-wrap; font-size: 12px; }
 </style>
 <main>
-  <h1>Replay lab</h1>
+  <p id="back" hidden><a href="/dashboard">← All clips</a></p>
+  <h1 id="title">Replay lab</h1>
   <div class="bar">
-    <label>Clip <select id="clip">
+    <label id="pick">Clip <select id="clip">
       <optgroup label="Clips" id="mine" hidden></optgroup>
       <optgroup label="Demos"><option value="doom">Doom</option><option value="gauntlet">Corrupted Gauntlet</option><option value="obor">Obor</option></optgroup>
     </select></label>
@@ -47,9 +48,9 @@
     <button id="export">Export video</button>
   </div>
   <p id="exported" role="status" hidden></p>
-  <p>Get the test build from <a href="/bug-testing">the bug testing page</a>, then use "Clip now" or "Start recording" in the DropTracker panel's Extras tab. The clip shows up here by itself. You see the clips from your own accounts. Other players' names and chat are always left out here.</p>
+  <p id="lab">Get the test build from <a href="/bug-testing">the bug testing page</a>, then use the Recorder tab in the DropTracker panel. The clip shows up here by itself. You see the clips from your own accounts. Other players' names and chat are always left out here.</p>
   <p id="about"></p>
-  <p>Drag to orbit, or turn off "Player's view", for your own camera around the player. Scroll or pinch to zoom. Right-drag or shift-drag to pan. Space plays and pauses. "Export video" saves the clip as an MP4 file, made in your browser from the player's view.</p>
+  <p>Drag to orbit, or turn off "Player's view", for your own camera around the player. Scroll or pinch to zoom. Right-drag or shift-drag to pan. Space plays and pauses. "<span id="what">Export video</span>" saves the clip as an MP4 file, made in your browser from the player's view.</p>
   <details><summary>Credits</summary><pre>Rendering code and demo clips from HC Kill Cam (github.com/Dextiz/hcw-killcam).
 Destination arrow from Improved Tile Indicators (github.com/LeikvollE/tileindicators), Copyright (c) 2021, LeikvollE, under the same license.
 MP4 files are written with mp4-muxer (github.com/Vanilagy/mp4-muxer), Copyright (c) 2023 Vanilagy, MIT License.
@@ -83,7 +84,10 @@ POSSIBILITY OF SUCH DAMAGE.
 </main>
 <script type="module">
 const $ = id => document.getElementById(id);
-const base = '/replay-lab/', canvas = $('c'), g = canvas.getContext('2d');
+// A player's own clip, at /clips/{id}. Otherwise this is the test page, with every clip the tester may see.
+const single = /^\/clips\/(\d{14}-[0-9a-f]{8})\/?$/.exec(location.pathname)?.[1];
+const EXPORT = single ? 'Download video' : 'Export video';
+const base = single ? '/clips/app/' : '/replay-lab/', canvas = $('c'), g = canvas.getContext('2d');
 let image, px;
 const ORBIT = 111, ZOOM = 122, PAN = 109, RESET = 114;
 let api, engine, duration = 0, start = 0, time = 0, playing = true, last = 0, dirty = true, ready = false, turn = 0, ms = 0;
@@ -155,6 +159,7 @@ function readPlayer() {
 
 // ---- the game's own interface ----
 const ITEM = 1 << 24, DOT = 1 << 25, MARK = 1 << 26, WORD = { lt: '<', gt: '>', nbsp: ' ', br: '\n' };
+const HIGHLIGHTS = { red: 'ef1020', ora: 'ef6b15', pur: 'a53fff', mag: 'e040c0', gre: '20c040', blu: '4080ff', yel: 'f0d020' };
 let holds = [], parts = [], texts = [], screens = [], says = [], dots = [], maps = [], icons = [], loops = [], sprites = new Map(), fonts = new Map();
 let listed = [], shown = -1, layers = [];
 
@@ -166,7 +171,9 @@ function canvasOf(d) { const c = document.createElement('canvas'); c.width = d.w
 function readScreen() {
   parts = table(api.table(20, 0), 24);
   const words = api.texts();
-  texts = words.length ? JSON.parse(new TextDecoder().decode(new Uint8Array(words))) : [];
+  // Some game messages name a colour (@mes_hl_red@) that the game looks up. Only red's value is known; the rest are close.
+  texts = (words.length ? JSON.parse(new TextDecoder().decode(new Uint8Array(words))) : [])
+    .map(s => typeof s === 'string' ? s.replace(/@mes_hl_([a-z]+)@/gi, (_, c) => HIGHLIGHTS[c.toLowerCase()] ? '<col=' + HIGHLIGHTS[c.toLowerCase()] + '>' : '') : s);
   screens = []; dots = []; sprites = new Map(); fonts = new Map(); maps = []; loops = [];
   let f = api.table(22, 0);
   for (let i = 0; i < f.length; i += 4 + f[i + 3]) screens.push({ at: f[i], head: f[i + 1], tail: f[i + 2], ids: Array.from(f.slice(i + 4, i + 4 + f[i + 3])) });
@@ -660,7 +667,7 @@ async function open(name) {
   ready = false;
   say('Loading…');
   try {
-    const r = await fetch(base + name);
+    const r = await fetch(single ? '/clips/' + single + '/bundle' : base + name);
     if (!r.ok) throw new Error('The clip did not download (' + r.status + ').');
     const data = new Int8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
     if (mine !== turn) return;
@@ -838,7 +845,7 @@ async function exportVideo(save = true) {
   } finally {
     exporting = null;
     for (const c of held_) c.disabled = false;
-    $('export').textContent = 'Export video';
+    $('export').textContent = EXPORT;
     if (was.own !== own) setOwn(was.own);
     shape = ''; time = was.time; $('seek').value = time; dirty = true;
     setPlaying(was.playing);
@@ -893,8 +900,41 @@ $('seek').oninput = () => { time = +$('seek').value; setPlaying(false); dirty = 
 $('clip').onchange = () => open($('clip').value);
 addEventListener('keydown', e => { if (e.code === 'Space' && !exporting && !/SELECT|BUTTON/.test(e.target.tagName)) { e.preventDefault(); setPlaying(!playing); } });
 
+/** Has the server prepare the clip, which takes a few seconds the first time, and opens it. */
+async function openMine() {
+  say('Preparing your clip…');
+  for (let failures = 0; ; await new Promise(done => setTimeout(done, 2000))) {
+    let r, clip;
+    try { r = await fetch('/clips/' + single + '/open', { method: 'POST' }); clip = await r.json(); }
+    catch (e) { if (++failures > 5) throw new Error('The DropTracker could not be reached.'); continue; }
+    if (r.status === 401) return location.replace('/api/auth/login?redirect=' + encodeURIComponent(location.pathname));
+    if (r.status === 404) return say('This clip does not exist, or it is not yours.');
+    if (r.status === 429) { say(clip.error); continue; }
+    if (!r.ok) { if (++failures > 5) throw new Error(clip.error); continue; }
+    failures = 0;
+    $('title').textContent = [...new Set(clip.moments.map(m => m.name))].join(' + ') || 'Recorded clip';
+    $('back').firstChild.href = '/dashboard/clips/' + clip.player_id;
+    if (clip.state === 'failed') return say('This clip could not be opened: ' + clip.error + '.');
+    if (clip.state !== 'ready') { say('Preparing your clip. This takes about ten seconds the first time…'); continue; }
+    clips.set(single, { id: single, from: clip.start, moments: clip.moments.map(m => [m.type, m.name]) });
+    const option = new Option('Your clip', 'clip/' + single);
+    $('mine').replaceChildren(option); option.selected = true;
+    return open(option.value);
+  }
+}
+
+if (single) {
+  for (const id of ['pick', 'news', 'lab']) $(id).hidden = true;
+  $('back').hidden = false; $('title').textContent = 'Your clip'; $('what').textContent = $('export').textContent = EXPORT;
+  document.title = 'Your clip · DropTracker';
+  // Ask for the clip while the viewer loads, so neither waits for the other.
+  fetch('/clips/' + single + '/open', { method: 'POST' }).catch(() => {});
+  try { await boot(); requestAnimationFrame(loop); await openMine(); }
+  catch (e) { say('This clip could not be opened. ' + e.message); console.error(e); }
+} else {
 try { await boot(); requestAnimationFrame(loop); await refresh(true); await open($('clip').value); }
 catch (e) { say('The viewer could not start. ' + e.message); console.error(e); }
 setInterval(() => { if (!document.hidden) refresh(); }, 5000);
+}
 </script>
 </html>

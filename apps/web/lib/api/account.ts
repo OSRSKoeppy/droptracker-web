@@ -19,10 +19,17 @@ import {
   type MyNitroBoost,
   type NotificationPrefs,
   type Me,
+  MyClipCountsSchema,
+  type MyClipCounts,
+  PlayerClipsSchema,
+  type PlayerClips,
+  PlayerClipDetailSchema,
+  type PlayerClipDetail,
 } from "@droptracker/api-types";
 import {
   mockAccountSettings,
   mockMyDeathMessages,
+  mockPlayerClips,
   mockMe,
   mockClaimPreview,
   mockClaimResult,
@@ -200,6 +207,38 @@ export const accountApi = {
         };
       },
     );
+  },
+
+
+  // --- Recorder clips (private to the account's owner) ---------------------
+  /** How many clips each linked account has; accounts without any are left out. */
+  async myClipCounts(): Promise<MyClipCounts> {
+    return withFallback(
+      async () => MyClipCountsSchema.parse(await apiGet(`/me/clips`, { authed: true })),
+      () => ({ players: [] }),
+    );
+  },
+
+
+  /** One linked account's clips, newest first. */
+  async myPlayerClips(playerId: number): Promise<PlayerClips> {
+    return withFallback(
+      async () =>
+        PlayerClipsSchema.parse(await apiGet(`/me/players/${playerId}/clips`, { authed: true })),
+      () => mockPlayerClips(playerId),
+    );
+  },
+
+
+  /** Prepare a clip for the viewer. Safe to repeat: this is also how the
+   * viewer asks whether it is ready yet. */
+  async openMyClip(clipId: string): Promise<PlayerClipDetail> {
+    return PlayerClipDetailSchema.parse(await apiSend("POST", `/me/clips/${clipId}/open`, {}));
+  },
+
+
+  async deleteMyClip(clipId: string): Promise<void> {
+    await apiSend("DELETE", `/me/clips/${clipId}`, undefined);
   },
 
 

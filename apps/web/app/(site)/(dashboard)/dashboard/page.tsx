@@ -20,7 +20,11 @@ export default async function DashboardPage() {
   // layouts and pages concurrently, so the page must guard against a null `me`
   // itself rather than trusting the layout's redirect to run first.
   const user = await requireUser("/dashboard");
-  const recruiting = await api.eventRecruiting().catch(() => []);
+  const [recruiting, clipCounts] = await Promise.all([
+    api.eventRecruiting().catch(() => []),
+    api.myClipCounts().catch(() => ({ players: [] })),
+  ]);
+  const clips = new Map(clipCounts.players.map((c) => [c.player_id, c.clips]));
   const t = await getT();
 
   return (
@@ -45,6 +49,14 @@ export default async function DashboardPage() {
                   <span className="text-osrs-gold-bright text-sm tabular-nums">
                     {p.total_loot?.value_formatted ?? "—"}
                   </span>
+                  {clips.has(p.id) && (
+                    <Link
+                      href={`/dashboard/clips/${p.id}` as Route}
+                      className="border-osrs-bronze/50 hover:bg-osrs-bronze/30 rounded border px-2 py-1 text-xs"
+                    >
+                      {t("Clips ({count})", { count: clips.get(p.id)! })}
+                    </Link>
+                  )}
                   <Link
                     href={`/profile-builder/${p.id}` as Route}
                     className="border-osrs-bronze/50 hover:bg-osrs-bronze/30 rounded border px-2 py-1 text-xs"
