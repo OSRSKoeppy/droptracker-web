@@ -47,6 +47,7 @@ const CONTENTS = [
   { href: "#paging", label: msg("Paging a roster") },
   { href: "#submissions", label: msg("Submitting entries") },
   { href: "#clan-points", label: msg("Changing clan points") },
+  { href: "#new-members", label: msg("Reading a new member right away") },
   { href: "#errors", label: msg("Errors") },
   { href: "#notes", label: msg("Notes on the data") },
 ];
@@ -694,6 +695,27 @@ done`}
           t,
           "A new change answers 201 with its <code>entry_id</code>, the player's new total in <code>new_total</code>, and <code>board_total</code>, the total your board shows for them (larger only when your clan combines a member's accounts). A repeated <code>external_id</code> answers 200 with <code>duplicate: true</code>. A key can make up to 60 changes a minute, on top of its normal request budget. Read the board with <one/>.",
           { code, one: () => <code>GET /v2/groups/{"{group_id}"}/points</code> },
+        )}
+      </p>
+
+      <Heading id="new-members">{t("Reading a new member right away")}</Heading>
+      <p className="ink-muted text-sm">
+        {t(
+          "A group key reads your group's members, and we refresh that list from your WiseOldMan group a few times a day. If your own site or bot adds a player to your WiseOldMan group when they join, you do not have to wait for the next refresh: tell us who joined and we check that one player against your WiseOldMan group. If they are in it, your key can read them from that moment.",
+        )}
+      </p>
+      <CodeBlock
+        label={t("Confirm a member who just joined")}
+        code={`curl -X POST -H "Authorization: Bearer $DT_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"player": "Zezima"}' \\
+  "${API_BASE}/groups/7/members/confirm"`}
+      />
+      <p className="ink-muted mt-3 text-sm">
+        {rich(
+          t,
+          "<code>player</code> is an RSN or a DropTracker player id. The answer is 200 with <code>status</code> set to <code>added</code> or <code>already_member</code>. A 409 means nothing changed, with the reason in <code>error</code>: <code>not_in_wom_group</code> (add them to your WiseOldMan group first), <code>opted_out</code> (the player left your clan on DropTracker themselves) or <code>no_wom_group</code>. A 404 means we are not tracking that player yet, which changes once their plugin has sent something. A 503 means WiseOldMan did not answer, so try again shortly. A key can confirm up to 10 members a minute, on top of its normal request budget. This is for the odd new member, not for refreshing a whole roster.",
+          { code },
         )}
       </p>
 
