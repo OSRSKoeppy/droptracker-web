@@ -851,7 +851,29 @@ async function exportVideo(save = true) {
     setPlaying(was.playing);
   }
 }
-$('export').onclick = () => { if (exporting) exporting.stop = true; else exportVideo(); };
+/** Has our server make the MP4, for a browser that cannot. The clip's own page only. */
+async function serverVideo() {
+  const note = $('exported'), button = $('export'), url = '/clips/' + single + '/';
+  const ask = async method => { const r = await fetch(url + 'video', { method }), said = await r.json(); if (!r.ok) throw new Error(said.error); return said; };
+  button.disabled = true; note.hidden = false;
+  note.textContent = 'This browser cannot make the video, so our server is making it. This takes a minute or two. You can close this page and come back.';
+  try {
+    let said = await ask('POST');
+    while (said.state === 'waiting') { await new Promise(r => setTimeout(r, 5000)); said = await ask('GET'); }
+    if (said.state !== 'ready') throw new Error(said.error || 'Try again later.');
+    const link = document.createElement('a');
+    link.href = url + 'mp4'; link.download = exportName(); link.textContent = 'Save the video';
+    note.replaceChildren('Your video is ready. ', link);
+    link.click();
+  } catch (e) {
+    note.textContent = 'The video could not be made. ' + e.message;
+  } finally { button.disabled = false; }
+}
+$('export').onclick = async () => {
+  if (exporting) exporting.stop = true;
+  else if (single && !(await firstSupported(globalThis.VideoEncoder, ['avc1.640028', 'avc1.42001f'].map(codec => ({ codec, width: 1280, height: 720, bitrate: 4e6, framerate: FPS }))))) serverVideo();
+  else exportVideo();
+};
 // For tests and for measuring how long a video takes.
 window.lab = { exportVideo, get api() { return api; }, overlay };
 

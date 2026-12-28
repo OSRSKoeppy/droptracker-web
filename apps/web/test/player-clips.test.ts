@@ -1,13 +1,25 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { PLAYER_CLIP_ID, PlayerClipDetailSchema, PlayerClipsSchema } from "@droptracker/api-types";
-import { mockPlayerClips } from "@/lib/mock-data";
+import {
+  AdminClipsOverviewSchema,
+  AdminClipsSchema,
+  PLAYER_CLIP_ID,
+  PlayerClipDetailSchema,
+  PlayerClipsSchema,
+} from "@droptracker/api-types";
+import { mockAdminClips, mockAdminClipsOverview, mockPlayerClips } from "@/lib/mock-data";
 import { clipLength, clipTitle } from "@/lib/player-clips";
 
 test("a clip list and an opened clip match the contract", () => {
   const list = PlayerClipsSchema.parse(mockPlayerClips(0));
   PlayerClipDetailSchema.parse({ ...list.clips[0], state: "ready", start: 37, error: null });
   assert.throws(() => PlayerClipDetailSchema.parse({ ...list.clips[0], state: "gone", start: 0, error: null }));
+});
+
+test("the staff page's data matches the contract", () => {
+  AdminClipsSchema.parse(mockAdminClips());
+  AdminClipsOverviewSchema.parse(mockAdminClipsOverview());
+  AdminClipsOverviewSchema.parse({ ...mockAdminClipsOverview(), fly: null });
 });
 
 test("only a whole clip id passes, since it becomes part of a backend path", () => {

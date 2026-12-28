@@ -22,7 +22,7 @@ export async function generateMetadata(): Promise<Metadata> {
 const POLICY_SECTIONS = [
   msg(`# Privacy Policy
 
-**Effective date: 16 December 2026**`),
+**Effective date: 28 December 2026**`),
   msg(`## Who we are
 
 DropTracker is a loot- and achievement-tracking service for Old School
@@ -108,6 +108,23 @@ With **Use API** on, the plugin also sends:
 
 You can turn any of the settings above off at any time. Disabling or
 uninstalling the plugin stops everything.`),
+  msg(`### Recorder clips
+
+Only if you turn on video clips on the plugin's *Recorder* tab (off by
+default), the plugin keeps a short recording of what the game shows around your
+character and sends it to us when you get a drop or another achievement, or
+when you make a clip yourself. It holds the scene around you, your game screen,
+camera, mouse and game sounds, your RuneLite markers, and players near you:
+their gear, and their names and chat as far as *Privacy mode* allows. What you
+type is never recorded.
+
+A clip belongs to your DropTracker account. Only you can watch it, on your
+account page, and names and chat of other players are left out there. Our
+site administrators can open a clip, also without those names and chat, to fix
+problems or handle abuse; each time is logged. We keep your 200 newest
+automatic clips and up to 25 you made yourself. You can delete a clip at any
+time, which erases it from our servers at once, and removing your account
+erases them all.`),
   msg(`### Data about other players
 
 Some of what we collect is about players who may not use DropTracker:

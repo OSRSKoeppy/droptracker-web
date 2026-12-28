@@ -24,18 +24,23 @@ export type ColumnPoint = {
   details?: [string, string][];
 };
 
+type Granularity = "hour" | "minute" | "day";
+
+const HEADINGS = { hour: "Hour (UTC)", minute: "Minute (UTC)", day: "Day (UTC)" };
+
 const BAR = "#3987e5";
 const HEIGHT = 140;
 const AXIS_W = 44;
 const PAD_TOP = 8;
 const PAD_BOTTOM = 20;
 
-function timeLabel(t: number, granularity: "hour" | "minute"): string {
+function timeLabel(t: number, granularity: Granularity): string {
   const d = new Date(t * 1000);
   const hh = String(d.getUTCHours()).padStart(2, "0");
   const mm = String(d.getUTCMinutes()).padStart(2, "0");
   if (granularity === "minute") return `${hh}:${mm}`;
   const month = d.toLocaleString("en-US", { month: "short", timeZone: "UTC" });
+  if (granularity === "day") return `${month} ${d.getUTCDate()}`;
   return `${month} ${d.getUTCDate()} ${hh}:00`;
 }
 
@@ -47,7 +52,7 @@ export function UsageColumnChart({
 }: {
   title: string;
   points: ColumnPoint[];
-  granularity: "hour" | "minute";
+  granularity: Granularity;
   valueLabel: string;
 }) {
   const [active, setActive] = useState<number | null>(null);
@@ -67,8 +72,10 @@ export function UsageColumnChart({
   }, []);
 
   const max = Math.max(0, ...points.map((p) => p.value));
-  const ticks = niceTicks(max);
-  const top = ticks[ticks.length - 1] || 1;
+  const scale = niceTicks(max);
+  const top = scale[scale.length - 1] || 1;
+  // These are counts: a scale of 0 to 1 needs no lines at a quarter.
+  const ticks = scale.filter(Number.isInteger);
   const n = Math.max(points.length, 1);
   const width = frameW;
   const plotW = width - AXIS_W;
@@ -197,7 +204,7 @@ export function UsageColumnChart({
           <table className="w-full text-xs">
             <thead className="text-osrs-parchment-dark/60 text-left">
               <tr>
-                <th className="py-1 pr-3 font-normal">{granularity === "hour" ? "Hour (UTC)" : "Minute (UTC)"}</th>
+                <th className="py-1 pr-3 font-normal">{HEADINGS[granularity]}</th>
                 <th className="py-1 pr-3 text-right font-normal">{valueLabel}</th>
                 {points[0]?.details?.map(([label]) => (
                   <th key={label} className="py-1 pr-3 text-right font-normal">

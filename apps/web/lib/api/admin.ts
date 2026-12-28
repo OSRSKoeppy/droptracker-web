@@ -21,6 +21,10 @@ import {
   ServiceStatusSchema,
   BackupOverviewSchema,
   type BackupOverview,
+  AdminClipsSchema,
+  type AdminClips,
+  AdminClipsOverviewSchema,
+  type AdminClipsOverview,
   B2UsageSchema,
   type B2Usage,
   BackupOffsiteSchema,
@@ -44,6 +48,8 @@ import {
 } from "@droptracker/api-types";
 import {
   mockLookup,
+  mockAdminClips,
+  mockAdminClipsOverview,
   mockB2Usage,
   mockBackupOffsite,
   mockBackupOverview,
@@ -458,6 +464,25 @@ export const adminApi = {
         return { ok: true } as const;
       },
       () => ({ ok: true }) as const,
+    );
+  },
+
+
+  async adminClips(params: { player?: string; page?: number }): Promise<AdminClips> {
+    const query = new URLSearchParams({ page: String(params.page ?? 1) });
+    if (params.player) query.set("player", params.player);
+    return withFallback(
+      async () => AdminClipsSchema.parse(await apiGet(`/admin/clips?${query}`, { authed: true })),
+      () => mockAdminClips(),
+    );
+  },
+
+
+  async adminClipsOverview(): Promise<AdminClipsOverview> {
+    return withFallback(
+      async () =>
+        AdminClipsOverviewSchema.parse(await apiGet(`/admin/clips/overview`, { authed: true })),
+      () => mockAdminClipsOverview(),
     );
   },
 

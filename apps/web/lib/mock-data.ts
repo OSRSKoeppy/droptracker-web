@@ -82,6 +82,8 @@ import type {
   PlayerProfile,
   SearchResults,
   ResolveResult,
+  AdminClips,
+  AdminClipsOverview,
   B2Usage,
   BackupOffsite,
   BackupOverview,
@@ -2174,6 +2176,90 @@ export function mockBackupOffsite(): BackupOffsite {
       total_bytes: s.total_bytes,
       files: s.files,
     })),
+  };
+}
+
+export function mockAdminClips(): AdminClips {
+  const { clips, player_name } = mockPlayerClips(1);
+  return {
+    page: 1,
+    limit: 50,
+    total: clips.length,
+    clips: clips.map((c, i) => ({
+      ...c,
+      player_name,
+      bytes: 71_830,
+      state: "stored",
+      videos: i ? [] : [{ reason: "post", status: "done", error: null }],
+    })),
+  };
+}
+
+export function mockAdminClipsOverview(): AdminClipsOverview {
+  return {
+    clips: { total: 2, players: 1, bytes: 143_660, custom: 1 },
+    disk: { recordings: 143_660, playable: 5_639_072, videos: 0, free: 210_000_000_000, converting: 0 },
+    days: Array.from({ length: 30 }, (_, i) => ({
+      date: new Date(Date.UTC(2026, 10, 29 + i)).toISOString().slice(0, 10),
+      clips: i > 27 ? 1 : 0,
+      bytes: i > 27 ? 71_830 : 0,
+      videos: i === 29 ? 1 : 0,
+    })),
+    top_players: [{ player_id: 1, player_name: "Zezima", clips: 2, bytes: 143_660 }],
+    videos: {
+      enabled: true,
+      statuses: { preparing: 0, queued: 0, rendering: 0, done: 1, failed: 1 },
+      reasons: { post: 1, request: 1, tester: 0 },
+      average_seconds: 12,
+      average_bytes: 6_900_000,
+      recent: [
+        {
+          id: 2,
+          clip_id: "20261227200000-4e5f6a7b",
+          player_id: 1,
+          player_name: "Zezima",
+          names: false,
+          reason: "request",
+          status: "failed",
+          tries: 2,
+          created_at: "2026-12-28T12:05:00Z",
+          finished_at: "2026-12-28T12:08:00Z",
+          seconds: null,
+          bytes: null,
+          error: "the machine never answered",
+        },
+        {
+          id: 1,
+          clip_id: "20261228120000-0a1b2c3d",
+          player_id: 1,
+          player_name: "Zezima",
+          names: true,
+          reason: "post",
+          status: "done",
+          tries: 1,
+          created_at: "2026-12-28T12:00:20Z",
+          finished_at: "2026-12-28T12:01:10Z",
+          seconds: 12,
+          bytes: 6_900_000,
+          error: null,
+        },
+      ],
+    },
+    posts: { waiting: 0, matched: 0, sent: 1, expired: 3, failed: 0 },
+    fly: {
+      app: "render",
+      checked_at: "2026-12-28T12:10:00Z",
+      machines: [
+        { id: "a", name: "render-1", state: "stopped", region: "iad", cpus: 4, memory_mb: 8192 },
+        { id: "b", name: "render-2", state: "stopped", region: "iad", cpus: 4, memory_mb: 8192 },
+      ],
+      hourly_usd: 0.183,
+      idle_usd_month: 0.38,
+      months: [
+        { month: "2026-12", runs: 4, seconds: 640, usd: 0.0325 },
+        { month: "2026-11", runs: 0, seconds: 0, usd: 0 },
+      ],
+    },
   };
 }
 

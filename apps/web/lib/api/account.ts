@@ -25,6 +25,8 @@ import {
   type PlayerClips,
   PlayerClipDetailSchema,
   type PlayerClipDetail,
+  PlayerClipVideoSchema,
+  type PlayerClipVideo,
 } from "@droptracker/api-types";
 import {
   mockAccountSettings,
@@ -246,6 +248,18 @@ export const accountApi = {
    * viewer asks whether it is ready yet. */
   async openMyClip(clipId: string): Promise<PlayerClipDetail> {
     return PlayerClipDetailSchema.parse(await apiSend("POST", `/me/clips/${clipId}/open`, {}));
+  },
+
+
+  /** Whether our server has an MP4 of the clip. */
+  async getMyClipVideo(clipId: string): Promise<PlayerClipVideo> {
+    return PlayerClipVideoSchema.parse(await apiGet(`/me/clips/${clipId}/video`, { authed: true }));
+  },
+
+
+  /** Have our server make the MP4, for a browser that cannot. */
+  async makeMyClipVideo(clipId: string): Promise<PlayerClipVideo> {
+    return PlayerClipVideoSchema.parse(await apiSend("POST", `/me/clips/${clipId}/video`, {}));
   },
 
 
