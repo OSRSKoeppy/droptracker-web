@@ -1029,6 +1029,9 @@ export const PlayerProfileSchema = PlayerSummarySchema.extend({
   model_fingerprint: z.string().optional(),
   /** Whether a pet model was uploaded alongside the character. */
   model_has_pet: z.boolean().optional(),
+  /** The model shown is one the player sent with the plugin's "Send Player
+   * Model" button, so it stays put until they reset it. Absent otherwise. */
+  model_pinned: z.boolean().optional(),
   /** Pretty-URL slug to declare canonical (null when the RSN collides with another visible player). */
   canonical_slug: z.string().nullish(),
   /** Names the account used to have, newest first; `changed_at` (ISO, UTC)

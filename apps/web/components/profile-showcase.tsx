@@ -20,6 +20,7 @@ import type {
 } from "@droptracker/api-types";
 
 import { CharacterExportButton } from "@/components/character-export-button";
+import { CharacterResetButton } from "@/components/character-reset-button";
 import { CharacterViewer } from "@/components/character-viewer";
 import { LootTracker, type LootTrackerEmbed } from "@/components/loot-tracker";
 import { SubmissionList } from "@/components/submission-list";
@@ -71,6 +72,7 @@ export function ProfileShowcase({
   playerName,
   modelFingerprint,
   modelHasPet,
+  modelPinned,
   collectionLog,
   achievements,
   loot,
@@ -85,6 +87,8 @@ export function ProfileShowcase({
   playerName?: string | null;
   modelFingerprint?: string | null;
   modelHasPet?: boolean;
+  /** The model was sent from the plugin and stays until its owner resets it. */
+  modelPinned?: boolean;
   collectionLog: PlayerCollectionLog | null;
   achievements: PlayerAchievements | null;
   loot: PlayerLootTracker | null;
@@ -225,7 +229,7 @@ export function ProfileShowcase({
       <OsrsWindow title={t("Account")}>
         <div className="lg:grid lg:grid-cols-[auto_minmax(0,1fr)]">
           <aside
-            className={`border-osrs-bronze/40 shrink-0 border-b transition-[width] duration-200 lg:border-r lg:border-b-0 ${
+            className={`border-osrs-bronze/40 relative shrink-0 border-b transition-[width] duration-200 lg:border-r lg:border-b-0 ${
               panelOpen ? "lg:w-56" : "lg:w-10"
             }`}
           >
@@ -258,6 +262,9 @@ export function ProfileShowcase({
                   as to what this expands. */}
               <span className={panelOpen ? "" : "lg:sr-only"}>{t("Character")}</span>
             </button>
+
+            {/* The Activity has no cookies, so its actions cannot be signed in. */}
+            {modelPinned && panelOpen && !embed && <CharacterResetButton playerId={playerId} />}
 
             <div id="profile-character-panel" className={panelOpen ? "px-3 pb-3" : "hidden"}>
               {/* Below lg the rail is a full-width band rather than a column,

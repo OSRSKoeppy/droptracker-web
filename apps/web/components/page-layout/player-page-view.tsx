@@ -392,6 +392,7 @@ function renderPlayerBlock(block: PageBlock, ctx: PlayerPageContext, light: bool
           playerName={player.name}
           modelFingerprint={player.model_fingerprint}
           modelHasPet={player.model_has_pet}
+          modelPinned={player.model_pinned}
           collectionLog={ctx.collectionLog}
           achievements={ctx.achievements}
           loot={ctx.loot}

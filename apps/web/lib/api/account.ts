@@ -145,6 +145,18 @@ export const accountApi = {
   },
 
 
+  /** Undo the plugin's "Send Player Model": the profile follows the latest
+   * outfit again. Only for the caller's own linked accounts. */
+  async resetMyPinnedModel(playerId: number): Promise<void> {
+    return withFallback(
+      async () => {
+        await apiSend("DELETE", `/me/players/${playerId}/pinned-model`, undefined);
+      },
+      () => undefined,
+    );
+  },
+
+
   /** In-game event notification prefs for every linked account (types are
    * server-driven — new notification types appear without a UI change). */
   async notificationPrefs(): Promise<NotificationPrefs> {
