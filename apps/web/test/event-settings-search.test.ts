@@ -169,3 +169,11 @@ test("Loot Rush opens tracking without task or board search results", () => {
   }
   assert.ok(!visibleManagerTabs(ctx()).includes("loot_rush"));
 });
+
+test("Save as template is offered for every kind, and the manager always shows it", () => {
+  for (const kind of ["bingo", "board_game", "conquest", "sotw", "botw", "loot_sweep", "loot_rush"])
+    assert.ok(search("save as template", ctx({ kind, status: "past" })).includes("save-template"), kind);
+  const manager = readFileSync(join(COMPONENTS, "event-manager.tsx"), "utf8");
+  const before = manager.slice(0, manager.indexOf('data-setting="save-template"'));
+  assert.doesNotMatch(before.slice(before.lastIndexOf("*/}")), /&&/);
+});

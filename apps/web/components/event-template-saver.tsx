@@ -102,7 +102,7 @@ export function EventTemplateSaver({
       </div>
       <p className="text-osrs-parchment-dark/60 text-xs">
         {t(
-          "Saves the event's settings, tasks, bingo board and team names so it can be rerun later or shared. Dates, rosters and scores are never saved.",
+          "Saves the event's settings, tasks, bingo board or Conquest map, and team names so it can be rerun later or shared. Dates, rosters and scores are never saved.",
         )}
       </p>
       {error && <p className="text-osrs-red text-xs">{error}</p>}

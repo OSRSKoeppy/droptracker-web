@@ -125,26 +125,33 @@ export function EventTemplatePicker({ groupId }: { groupId: number | null }) {
 
   if (created) {
     const discord = created.discord;
+    // A negative index is a setting (hot zones, a race's config), not a task.
+    const skippedTasks = created.skipped_tasks.filter((task) => task.index >= 0);
     return (
       <div className="space-y-3">
+        {skippedTasks.length > 0 && (
+          <Alert variant="info">
+            {t.plural(
+              skippedTasks.length,
+              "The event was created, but {count} task from the template no longer validates and was skipped. Its bingo cell (if any) is unbound — rebind or replace it in the event manager.",
+              "The event was created, but {count} tasks from the template no longer validate and were skipped. Their bingo cells (if any) are unbound — rebind or replace them in the event manager.",
+            )}
+          </Alert>
+        )}
+        {skippedTasks.length === 0 && created.skipped_tasks.length > 0 && (
+          <Alert variant="info">
+            {t("The event was created, but not everything in the template could be carried over.")}
+          </Alert>
+        )}
         {created.skipped_tasks.length > 0 && (
-          <>
-            <Alert variant="info">
-              {t.plural(
-                created.skipped_tasks.length,
-                "The event was created, but {count} task from the template no longer validates and was skipped. Its bingo cell (if any) is unbound — rebind or replace it in the event manager.",
-                "The event was created, but {count} tasks from the template no longer validate and were skipped. Their bingo cells (if any) are unbound — rebind or replace them in the event manager.",
-              )}
-            </Alert>
-            <ul className="border-osrs-bronze/20 divide-osrs-bronze/10 divide-y rounded border text-sm">
-              {created.skipped_tasks.map((task) => (
-                <li key={task.index} className="px-3 py-2">
-                  <span className="font-medium">{task.label}</span>
-                  <span className="text-osrs-parchment-dark/60 block text-xs">{task.reason}</span>
-                </li>
-              ))}
-            </ul>
-          </>
+          <ul className="border-osrs-bronze/20 divide-osrs-bronze/10 divide-y rounded border text-sm">
+            {created.skipped_tasks.map((task) => (
+              <li key={task.index} className="px-3 py-2">
+                <span className="font-medium">{task.label}</span>
+                <span className="text-osrs-parchment-dark/60 block text-xs">{task.reason}</span>
+              </li>
+            ))}
+          </ul>
         )}
         {discord && !discord.applied && (
           <Alert variant="info">
