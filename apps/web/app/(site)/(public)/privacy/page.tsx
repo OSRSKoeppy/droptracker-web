@@ -118,6 +118,12 @@ camera, mouse and game sounds, your RuneLite markers, and players near you:
 their gear, and their names and chat as far as *Privacy mode* allows. What you
 type is never recorded.
 
+If your clan's admins turned on video clips for their notifications, a video of
+a clip that belongs to such a post is made and added to it in your clan's own
+Discord server. That video does show the names and chat of nearby players. We
+delete our copy once it is posted; the one in Discord stays under that server's
+control.
+
 A clip belongs to your DropTracker account. Only you can watch it, on your
 account page, and names and chat of other players are left out there. Our
 site administrators can open a clip, also without those names and chat, to fix
@@ -237,6 +243,8 @@ privacy policy:
   down.
 - **Backblaze B2**: storage for screenshots, character models, generated
   images, stat history archives and our nightly backups.
+- **Fly.io**: makes videos of recorder clips. A clip is sent there only while
+  its video is made and is not kept.
 - **Stripe, PayPal and Patreon**: payments.
 - **Anthropic**: our support assistant (see above).
 - **Sentry**: error reports.
