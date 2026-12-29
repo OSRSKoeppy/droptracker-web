@@ -20,6 +20,7 @@ import {
   isTeamRace,
   teamScoreText,
 } from "@/lib/competition";
+import { LadderEditor } from "./luck-ladder-editor";
 import { LootRushManager } from "@/components/loot-rush-manager";
 import { CompetitionSetup } from "@/components/competition-setup";
 import {
@@ -329,6 +330,7 @@ export function EventManager({
     if (isManagerTab(asked) && visibleManagerTabs({ kind: initialEvent.kind, groupId }).includes(asked)) {
       return asked;
     }
+    if (initialEvent.kind === "luck_ladder") return "luck_ladder";
     if (initialEvent.kind === "loot_rush") return "loot_rush";
     return isCompetitionKind(initialEvent.kind) ? "competition" : "tasks";
   });
@@ -1089,7 +1091,7 @@ export function EventManager({
               readiness={readiness}
               onGoto={(target) => {
                 const t = READINESS_TARGET_TAB[target];
-                if (t) selectTab(event.kind === "loot_rush" && (t === "tasks" || t === "board") ? "loot_rush" : t);
+                if (t) selectTab((event.kind === "loot_rush" || event.kind === "luck_ladder") && (t === "tasks" || t === "board") ? event.kind : t);
               }}
               onDismiss={() => setReadiness(null)}
             />
@@ -1245,6 +1247,11 @@ export function EventManager({
         />
       </section>
 
+      {event.kind === "luck_ladder" && groupId != null && (
+        <section data-setting-tab="luck_ladder" hidden={tab !== "luck_ladder"}>
+          <LadderEditor key={event.id} groupId={groupId} event={event} />
+        </section>
+      )}
       {event.kind === "loot_rush" && groupId != null && (
         <section data-setting-tab="loot_rush" hidden={tab !== "loot_rush"}>
           <LootRushManager key={event.id} groupId={groupId} event={event} />
@@ -1321,7 +1328,7 @@ export function EventManager({
       )}
 
       {/* Tasks */}
-      {event.kind !== "loot_rush" && <section data-setting-tab="tasks" className={tab === "tasks" ? "" : "hidden"}>
+      {event.kind !== "luck_ladder" && event.kind !== "loot_rush" && <section data-setting-tab="tasks" className={tab === "tasks" ? "" : "hidden"}>
         <div className="mb-4 flex items-center justify-between">
           <h3 className="heading-rule text-osrs-gold pb-1 text-lg font-semibold">{t("Tasks")}</h3>
           <span className="flex items-center gap-2">
@@ -1760,7 +1767,7 @@ export function EventManager({
 
       {/* Progress matrix — the admin transparency view: every task × team
           rollup at a glance (same numbers the public pages render live). */}
-      {event.kind !== "loot_rush" && tasks.length > 0 && teams.length > 0 && (
+      {event.kind !== "luck_ladder" && event.kind !== "loot_rush" && tasks.length > 0 && teams.length > 0 && (
         <section data-setting-tab="tasks" className={tab === "tasks" ? "" : "hidden"}>
           <h3 data-setting="tasks-progress" className="heading-rule text-osrs-gold mb-4 pb-1 text-lg font-semibold">
             {t("Progress")}
@@ -1984,7 +1991,7 @@ export function EventManager({
       {/* Board designer: dice board for board_game events (web44a), the
           bingo grid for everything else (Task 20). Loot Sweep has no
           designable board — its icon board is built from the set tasks. */}
-      {event.kind === "loot_rush" || event.kind === "loot_sweep" ? null : event.kind === "conquest" ? (
+      {event.kind === "luck_ladder" || event.kind === "loot_rush" || event.kind === "loot_sweep" ? null : event.kind === "conquest" ? (
         <section data-setting-tab="board" className={tab === "board" ? "" : "hidden"}>
           <h3 data-setting="board-designer" className="heading-rule text-osrs-gold mb-4 pb-1 text-lg font-semibold">
             {t("Map")}

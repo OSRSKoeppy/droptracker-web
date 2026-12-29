@@ -4,6 +4,10 @@ import { CompletionHistorySchema, EventAuditSchema, type CompletionHistory, type
 import { ScoreChangeFieldSchema, type EventScoreChange } from "../event-credit-receipt";
 import {
   type EventTaskTabsPatch,
+  LadderAdminSchema,
+  LadderBoardSchema,
+  LadderChangeSchema,
+  type LadderChange,
   LootRushBoardSchema,
   LootRushConfigSchema,
   LootRushQueueSchema,
@@ -96,6 +100,17 @@ import {
 } from "../mock-data";
 
 export const eventsApi = {
+  async luckLadder(eventId: number) {
+    return LadderBoardSchema.parse(await apiGet(`/events/${eventId}/luck-ladder`, { authed: true }));
+  },
+
+  async luckLadderSettings(eventId: number, change?: LadderChange) {
+    const path = `/events/${eventId}/luck-ladder/config`;
+    return LadderAdminSchema.parse(change
+      ? await apiSend("PUT", path, LadderChangeSchema.parse(change))
+      : await apiGet(path, { authed: true }));
+  },
+
   async lootRush(eventId: number) {
     const data = await apiGet(`/events/${eventId}/loot-rush`, { authed: true });
     return LootRushBoardSchema.extend({ event_id: z.literal(eventId) }).parse(data);

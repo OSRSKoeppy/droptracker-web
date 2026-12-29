@@ -68,6 +68,8 @@ export function eventTypeLabel(
       return t("Board game");
     case "conquest":
       return t("Conquest");
+    case "luck_ladder":
+      return t("Luck Ladder");
     case "loot_sweep":
       return "Loot Sweep";
     case "bingo":
